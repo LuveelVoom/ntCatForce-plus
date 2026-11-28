@@ -111,7 +111,7 @@ denote optional parameters.
 | Line | Parameter | Description |
 |---|---|---|
 | `rule` | `rulestring` | The rule that is being searched. ntCatForce+ supports Life-like, INT, and MAP rules |
-| `threads` | `n` | The number of worker threads (default 0 = all cores) |
+| `threads` | `n` | The number of worker threads (default 0 = all cores); also used for the collision masks at startup |
 | `torus` | `64` or `128` | Sets the torus size. Specifying `128` runs `CatForce128`, an auxiliary program built automatically on first use |
 | `max-time` | `90`, `15m`, `2h`, `1d` | Stop after this long; results so far are saved |
 | `max-results` | `n` | Stop after `n` solutions |

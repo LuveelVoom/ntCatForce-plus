@@ -23,6 +23,8 @@
 #include <map>
 #include <set>
 #include <array>
+#include <tuple>
+#include <cstring>
 #include <algorithm>
 #include <climits>
 
@@ -2700,6 +2702,9 @@ public:
   CategoryContainer *categoryContainer{};
   CategoryContainer *fullCategoryContainer{};
 
+  // threads for computing collision masks (-1: use params.numThreads)
+  int maskThreads = -1;
+
   bool hasFilter{};
   bool hasMustInclude{};
   bool reportAll{};
@@ -2758,9 +2763,45 @@ public:
     }
     infile.close();
 
-    // If not, load or generate the masks
-    for (unsigned s = 0; s < catalysts.size(); s++) {
-      for (unsigned t = 0; t < catalysts.size(); t++) {
+    // If not, generate the masks. A mask depends only on the two cell sets and the
+    // lcm of their periods, so pairs with equal keys (any-phase and symmetric
+    // orientations repeat shapes) are computed once. Swapping a and b gives the
+    // point reflection of the mask (the test is symmetric and the torus makes
+    // translation exact), so (b, a) reuses (a, b). The distinct pairs run on
+    // `threads` threads.
+    const unsigned nc = catalysts.size();
+    std::vector<int> pairJob(nc * nc, -1);
+    std::vector<char> pairSwapped(nc * nc, 0);
+    std::vector<std::pair<unsigned, unsigned>> jobs;
+    // keys[s]: first catalyst with exactly the same cells and the same min/max
+    // row bounds (CollisionMask's population test reads the bounds).
+    std::map<std::tuple<unsigned, unsigned, unsigned>, int> jobOfKey;
+    std::vector<unsigned> keys(nc);
+    {
+      std::map<std::tuple<uint64_t, int, int>, std::vector<unsigned>> byHash;
+      for (unsigned s = 0; s < nc; s++) {
+        const LifeState &st = catalysts[s].state;
+        auto &same = byHash[std::make_tuple(StateKey(st), st.min, st.max)];
+        keys[s] = s;
+        for (unsigned r : same)
+          if (std::memcmp(catalysts[r].state.state, st.state, sizeof(st.state)) == 0) {
+            keys[s] = r;
+            break;
+          }
+        if (keys[s] == s)
+          same.push_back(s);
+      }
+    }
+    // The swap identity needs min/max to cover every live row (a phase made by
+    // the non-B3/S23 Step keeps its old bounds, and then GetPop undercounts).
+    std::vector<char> boundsOk(nc);
+    for (unsigned s = 0; s < nc; s++) {
+      LifeState exact = catalysts[s].state;
+      exact.RecalculateMinMax();
+      boundsOk[s] = catalysts[s].state.min <= exact.min && catalysts[s].state.max >= exact.max;
+    }
+    for (unsigned s = 0; s < nc; s++) {
+      for (unsigned t = 0; t < nc; t++) {
         if (catalysts[t].fixed)
           continue; // never placed next to anything
         if (!catalysts[s].fixed) {
@@ -2777,9 +2818,55 @@ public:
             continue;
         }
 
-        catalystCollisionMasks[s * catalysts.size() + t] = LoadCollisionMask(catalysts[s], catalysts[t]);
-        catalystCollisionMasks[s * catalysts.size() + t].RecalculateMinMax();
+        unsigned ps = catalysts[s].period, pt = catalysts[t].period;
+        unsigned lcmPeriod = (ps * pt) / gcd(ps, pt);
+        auto it = jobOfKey.find(std::make_tuple(keys[s], keys[t], lcmPeriod));
+        if (it != jobOfKey.end()) {
+          pairJob[s * nc + t] = it->second;
+          continue;
+        }
+        it = jobOfKey.find(std::make_tuple(keys[t], keys[s], lcmPeriod));
+        if (it != jobOfKey.end() && boundsOk[s] && boundsOk[t]) {
+          pairJob[s * nc + t] = it->second;
+          pairSwapped[s * nc + t] = 1;
+          continue;
+        }
+        pairJob[s * nc + t] = (int)jobs.size();
+        jobOfKey[std::make_tuple(keys[s], keys[t], lcmPeriod)] = (int)jobs.size();
+        jobs.emplace_back(s, t);
       }
+    }
+
+    std::vector<LifeState> jobMasks(jobs.size());
+    unsigned threads = maskThreads >= 0 ? (unsigned)maskThreads : params.numThreads;
+    if (threads == 0)
+      threads = std::max(1u, std::thread::hardware_concurrency());
+    threads = std::max(1u, std::min<unsigned>(threads, (unsigned)jobs.size()));
+    std::atomic<unsigned> nextJob{0};
+    auto worker = [&]() {
+      for (unsigned j; (j = nextJob.fetch_add(1)) < jobs.size();)
+        jobMasks[j] = LoadCollisionMask(catalysts[jobs[j].first], catalysts[jobs[j].second]);
+    };
+    std::vector<std::thread> pool;
+    for (unsigned i = 1; i < threads; i++)
+      pool.emplace_back(worker);
+    worker();
+    for (auto &th : pool)
+      th.join();
+
+    for (unsigned k = 0; k < nc * nc; k++) {
+      if (pairJob[k] < 0)
+        continue;
+      const LifeState &m = jobMasks[pairJob[k]];
+      LifeState &out = catalystCollisionMasks[k];
+      if (!pairSwapped[k])
+        out = m;
+      else
+        for (unsigned x = 0; x < N; x++)
+          for (unsigned y = 0; y < N; y++)
+            if (m.Get(x, y))
+              out.Set((N - x) % N, (N - y) % N);
+      out.RecalculateMinMax();
     }
 
     // Save the pack for next time (atomically, see WriteCacheAtomically)
@@ -5049,6 +5136,7 @@ int main(int argc, char *argv[]) {
 
   CatalystSearcher searcher;
   searcher.skipMasks = !mergeFiles.empty();
+  searcher.maskThreads = cliThreads;
   searcher.Init(argv[1]);
   if (!mergeFiles.empty())
     return searcher.Merge(mergeFiles);
