@@ -2102,12 +2102,12 @@ static void WriteCacheAtomically(const std::string &fname, const char *data, siz
 LifeState LoadCollisionMask(const CatalystData &a, const CatalystData &b) {
   unsigned lcmPeriod = (a.period * b.period) / gcd(a.period, b.period);
   std::stringstream ss;
-  ss << "masks/maskraw3-" << (N == 64 ? "" : "t" + std::to_string(N) + "-") << std::hex << Fnv1a(RuleTableKey()) << "-" << StateKey(a.state) << "-"
+  ss << "masks/maskraw4-" << (N == 64 ? "" : "t" + std::to_string(N) + "-") << std::hex << Fnv1a(RuleTableKey()) << "-" << StateKey(a.state) << "-"
      << StateKey(b.state) << std::dec << "-p" << lcmPeriod;
   std::string fname = ss.str();
   // The per-pair cache is opt-in (as before): it is only used if a directory
   // named "masks" already exists, because big catalyst lists create one small
-  // file per pair. The whole-list "maskpack2-*" file is always written.
+  // file per pair. The whole-list "maskpack4-*" file is always written.
 
   std::ifstream infile;
   infile.open(fname.c_str(), std::ios::binary);
@@ -2742,7 +2742,7 @@ public:
     catalystCollisionMasks = std::vector<LifeState>(catalysts.size() * catalysts.size());
 
     std::stringstream ss;
-    ss << "maskpack3-" << std::hex << AllCatalystsHash();
+    ss << "maskpack4-" << std::hex << AllCatalystsHash();
     std::string fname = ss.str();
 
     // See if the pack exists

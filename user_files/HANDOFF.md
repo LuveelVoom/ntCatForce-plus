@@ -80,7 +80,7 @@ or `$CATFORCE_MAKE`, restarts; keeps up to 8 rules), `--help`.
 Engine changes (not visible in the input format):
 - Compiled per-rule SIMD kernels (`RuleCompiler.h` → `rule_kernels.h`); table stepper fallback.
 - Apple-silicon support via `sse2neon.h` and portable rotate macros.
-- Mask caches `maskpack3-*` keyed by exact rule table + shapes + periods (safe to delete).
+- Mask caches `maskpack4-*` (was `maskpack3-*` before 2026-11-28) keyed by exact rule table + shapes + periods (safe to delete).
 - Too-late placement pruning, duplicate removal by symmetry about any centre, envelope-sized output frames.
 - Dynamic thread load balancing (threads claim the next top-level placement from a shared ticket).
 - Lightcone pruning (§ above), contact filter, pause/resume.
@@ -312,3 +312,5 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
     new ones use that blinker phase. PDLL-biglist masks unchanged; suite unchanged. New test
     `tests/blinker-phase.in` (a5, cat lines 1 + 22): 3 (2 before).
     New solutions not re-simulated in casim.
+    Cache names bumped to `maskpack4-` / `masks/maskraw4-`, since old packs hold the wrong masks
+    under the same key; old `maskpack3-*` files are ignored and can be deleted.

@@ -250,7 +250,7 @@ The default is "odd" transformations, i.e. those that fix the cell at
 dimensions) are recognized as equivalent to `-even` and `|even`,
 respectively.
 
-**Mask cache**: the first run for a catalyst list writes a `maskpack3-*` file, which contains collision masks, in the working directory. It is reused by later searches with the same catalysts, rule and torus size, and is safe to delete. Caches in older formats (`maskpack-*`, `maskpack2-*`, `masks/maskraw*`) are ignored.
+**Mask cache**: the first run for a catalyst list writes a `maskpack4-*` file, which contains collision masks, in the working directory. It is reused by later searches with the same catalysts, rule and torus size, and is safe to delete. Caches in older formats (`maskpack-*` to `maskpack3-*`, `masks/maskraw*` before `maskraw4-`) are ignored (up to `maskpack3-` they can hold wrong masks for oscillator catalysts outside B3/S23).
 
 ---
 ### Explanations of new commands and parameters

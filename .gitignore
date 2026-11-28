@@ -3,6 +3,7 @@ __MACOSX/
 # build output and run caches
 CatForce/CatForce
 CatForce/maskpack3-*
+CatForce/maskpack4-*
 *.resume
 *.profraw
 *.profdata
