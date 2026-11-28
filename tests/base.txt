@@ -14,3 +14,4 @@ group                         0.1s results: 231/4252              c26870d962
 group2                        0.3s results: 213/4256              63a6661bff
 goal                          0.2s results: 0/0                   d41d8cd98f
 goal-trivial                  0.2s results: 1/3                   7d04e9e8fc
+blinker-phase                 0.1s results: 2/3                   1e771d1cbe

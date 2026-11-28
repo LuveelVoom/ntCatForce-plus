@@ -1753,6 +1753,8 @@ void LifeState::Step() {
       compiledStep(state);
     else
       StepTable(state);
+    min = 0; // same as the fast path: the result may reach rows outside the old bounds
+    max = N - 1;
     return;
   }
 

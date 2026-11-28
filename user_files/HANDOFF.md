@@ -287,3 +287,28 @@ cd CatForce && make
 ./CatForce ../user_files/highlife2.txt --max-time 12     # ~1 s, 7 results
 bash ../tests/suite.sh ./CatForce check                   # ends with "all match tests/base.txt"
 ```
+
+- 2026-11-28, user asked for a way to mark targets / earlier catalysts: already covered by layout files.
+  Their LifeHistory drawing (A = earlier catalysts, C = active object, D = goal) runs with
+  `#C legend 1=fixed 3=pat 4=goal`; saved as `user_files/highlife_completion.rle` (B36/S23, highlife2 cat list).
+  1 cat / max-gen 200: 0 results (0.1 s); 2 cats: 0 results (20 s, 10 threads). No code changed.
+  Follow-up: `user_files/highlife_completion3.rle` = 3 user cat lines, num-catalyst 3. With fixed max-active 20: 0 results
+  (block is disturbed gens 60-113 in the bare reaction, so every branch died ~gen 81); without the goal: 358 outcomes.
+  With `1=fixed:200` (only recovery at the end matters): 0 results, 101 s, 10 threads.
+
+- 2026-11-28, faster cold init, round 2 (`LoadMasks`): pairs with the same cells, row bounds and lcm
+  period share one `CollisionMask`; (b, a) is the point reflection of (a, b) (only when both states'
+  min/max cover their live rows, see below); the distinct pairs run on `threads` (or `--threads`) threads.
+  Packs byte-identical to the old build for every tests/*.in, a5 (search_fixed), highlife2, PDLL-biglist,
+  MAP versions of conway/intb (B3/S23 + birth on NW+SE only), torus 128 conway and a5; suite matches.
+  Cold `--check`: PDLL-biglist 44.3 s -> 12.2 s (1 thread) / 1.5 s (14); a5 0.9 -> 0.74 / 0.23 s;
+  torus-128 a5 5.1 -> 4.0 / 1.0 s.
+  * Step bounds fix (same day): `LifeState::Step()` without the B3/S23 fast path (compiled kernel /
+    table stepper) did not reset min/max, so a catalyst phase made by stepping kept the first phase's
+    row bounds; GetPop(), Copy(x, y), Contains/AreDisjoint(pat, dx, dy) then skipped rows (both too strict
+    and too loose). Seen: a5's `o$o$o!` any-phase blinker, horizontal phase (rows 63,0,1) with bounds
+    0..0 counted pop 1, its collision masks blocked every offset. Now reset like the fast path.
+    a5 2-cat search_fixed (1 thread, keep-duplicates): 566 -> 592 solutions, old list a subset, all 26
+    new ones use that blinker phase. PDLL-biglist masks unchanged; suite unchanged. New test
+    `tests/blinker-phase.in` (a5, cat lines 1 + 22): 3 (2 before).
+    New solutions not re-simulated in casim.

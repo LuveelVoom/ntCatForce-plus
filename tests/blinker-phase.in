@@ -1,0 +1,12 @@
+# Stepped any-phase phase outside the first phase's rows (horizontal blinker): 3 results, 2 before the Step bounds fix
+rule B3/S23-a5
+max-gen 100
+num-catalyst 2
+stable-interval 15
+search-area -30 -30 60 60
+pat o$b2o$bo$o! 0 0
+output results.rle
+symmetry D2|
+
+cat 2o$obo$2bo$2b2o! 20 -2 -2 *
+cat o$o$o! 20 0 -1 / isblinker period 2
