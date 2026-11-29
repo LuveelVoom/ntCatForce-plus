@@ -3,6 +3,7 @@
 #include "LifeAPI.h"
 #include "RuleCompiler.h"
 #include <unistd.h>
+#include <cmath>
 #include <sys/stat.h>
 #include <algorithm>
 #include <ctime>
@@ -2323,6 +2324,14 @@ public:
   // state-4 cells where it dies), and the cells where the goal was found
   // state 4 (red) if they start dead.
   std::string RLE(int maxCatSize, int gap, const LifeState *historyPat = nullptr, unsigned *rowHeight = nullptr) {
+    std::vector<std::vector<uint8_t>> vec = Cells(maxCatSize, gap, historyPat);
+    if (rowHeight)
+      *rowHeight = vec.empty() ? 0 : vec[0].size();
+    return GetRLE(vec, historyPat != nullptr);
+  }
+
+  // The row as cells, vec[x][y] (trailing `gap` included on the right and bottom).
+  std::vector<std::vector<uint8_t>> Cells(int maxCatSize, int gap, const LifeState *historyPat = nullptr) {
     unsigned howmany = results.size();
 
     if (maxCatSize != -1)
@@ -2357,8 +2366,6 @@ public:
 
     unsigned width = Dist * howmany;
     unsigned height = frameH + gap;
-    if (rowHeight)
-      *rowHeight = height;
 
     std::vector<std::vector<uint8_t>> vec(width, std::vector<uint8_t>(height));
 
@@ -2376,7 +2383,7 @@ public:
           vec[Dist * l + (i - minI)][j - minJ] = v;
         }
 
-    return GetRLE(vec, historyPat != nullptr);
+    return vec;
   }
 };
 
@@ -2690,6 +2697,36 @@ public:
     ss << "!";
 
     return ss.str();
+  }
+
+  // The rows (one block per outcome) packed left to right into lines about as
+  // wide as a square layout of all of them needs, in the same order; a block
+  // wider than that gets a line of its own. Used for the history file.
+  std::string PackedRLE(int maxCatSize, int gap, const LifeState *historyPat) {
+    std::vector<std::vector<std::vector<uint8_t>>> blocks;
+    double area = 0;
+    size_t maxW = 1;
+    for (auto &category : categories) {
+      blocks.push_back(category->Cells(maxCatSize, gap, historyPat));
+      area += (double)blocks.back().size() * blocks.back()[0].size();
+      maxW = std::max(maxW, blocks.back().size());
+    }
+    const size_t lineW = std::max(maxW, (size_t)std::ceil(std::sqrt(area)));
+    std::vector<std::array<size_t, 2>> pos(blocks.size());
+    size_t x = 0, y = 0, lineH = 0, totalW = 1;
+    for (size_t k = 0; k < blocks.size(); k++) {
+      const size_t w = blocks[k].size(), h = blocks[k][0].size();
+      if (x > 0 && x + w > lineW) { y += lineH; x = 0; lineH = 0; }
+      pos[k] = {x, y};
+      x += w;
+      lineH = std::max(lineH, h);
+      totalW = std::max(totalW, x);
+    }
+    std::vector<std::vector<uint8_t>> vec(totalW, std::vector<uint8_t>(std::max<size_t>(y + lineH, 1)));
+    for (size_t k = 0; k < blocks.size(); k++)
+      for (size_t i = 0; i < blocks[k].size(); i++)
+        std::copy(blocks[k][i].begin(), blocks[k][i].end(), vec[pos[k][0] + i].begin() + pos[k][1]);
+    return GetRLE(vec, historyPat != nullptr) + "!";
   }
 
   // One square cell per distinct outcome (first solution of each row), cells laid out in a square grid.
@@ -3278,7 +3315,7 @@ public:
                            "#C History version: white = starting pattern (turns red where it dies), "
                            "red = where the goal was found, green = catalysts.\n" +
                            "x = 0, y = 0, rule = " + HistoryRuleForHeader() + "\n" +
-                           categoryContainer->CategoriesRLE(params.maxCatSize, params.outputGap, &startPattern));
+                           categoryContainer->PackedRLE(params.maxCatSize, params.outputGap, &startPattern));
       }
 
       SaveTextAtomically(UniqueFileName(),

@@ -330,3 +330,8 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
   drawn equal the torus up to recovery (squares 1, 19 differ only at 241 / 212). Suite unchanged.
   Not done: cfdata / --merge don't store ox/oy (merged output draws the plain cut); a needed layout wider than 64
   can't be drawn this way and stays flagged.
+
+- 2026-11-29, history file packed: `<output>_history.rle` now lays the per-outcome rows (`Category::Cells`, the old
+  Category::RLE body) out left to right in lines of width max(widest row, sqrt(total area)) (`PackedRLE`), same order.
+  results.rle unchanged (its `#C row ... at y` lines need one row per line). Hook search (B3/S023, 663 outcomes):
+  4211x39905 -> 4219x2438, same cell counts per state; suite unchanged. A row with many results sets the line width.
