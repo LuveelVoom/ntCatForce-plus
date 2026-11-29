@@ -136,7 +136,7 @@ denote optional parameters.
 ### Table 2.3: New commands for filtering results
 | Line | Parameter | Description |
 |---|---|---|
-| `torus-edge` | `flag` (default), `drop`, `off` | Results whose reaction envelope reaches the torus edge: marked (default), dropped, or not checked |
+| `torus-edge` | `flag` (default), `drop`, `off` | Results that work only because the reaction wraps around the torus: marked (default), dropped, or not checked |
 | `keep-duplicates` | `yes` | Disables duplicate removal |
 | `keep-interacting` | `yes` | Keeps solutions whose catalysts interact with each other (off by default) |
 
@@ -272,7 +272,7 @@ supported. B3/S23 uses the original fast kernel; every other rule uses lookup ta
 
 The center of the torus is `(0,0)`. On a 64x64 torus, the left upper corner is `(-32, -32)` and the lower right corner is `(31,31)`. On a 128x128 torus, these coordinates become `(-64, -64)` and `(63,63)` respectively.
 
-**Torus edge (`torus-edge`)**: by default, results whose reaction envelope wraps around the 64x64 (or 128x128) torus at some point are kept. `torus-edge drop` removes them, and `torus-edge off` skips the reaction-envelope check. 
+**Torus edge (`torus-edge`)**: a result whose reaction reaches the torus edge is re-run on the infinite plane up to the last generation its checks used (success + 3, or the end of goal validation). If the plane run, folded back onto the torus, differs from the torus run, the torus is cut open through each other gap between the pattern's rows and columns in turn; when one cut gives a plane pattern that runs the same, the result is drawn (and its catalyst positions written) in that cut, so a catalyst may sit outside -32..31. Otherwise the result depends on the wrap: it is kept and marked `DEPENDS ON THE TORUS WRAP (differs on the plane from gen g)` (default), or removed with `torus-edge drop`. Results that reach the edge but behave the same on the plane are not marked. `torus-edge off` skips the check. Wrapped debris can also end branches that would work on the plane; only `torus 128` helps with that.
 
 **Catalyst ranges (`num-catalyst 1-3`)**: Reports every output pattern with a number of catalysts in the given range. It takes only slightly longer than searching for just the larger number of catalysts, since the simpler configurations are visited anyway [5].
 

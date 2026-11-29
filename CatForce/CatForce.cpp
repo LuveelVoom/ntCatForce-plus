@@ -2211,7 +2211,8 @@ struct SolutionInfo {
   std::string desc;        // the output-list line
   std::vector<int> usage;  // cat lines used (0-based input indices)
   unsigned catCount = 0;   // catalysts in it (fixed ones included)
-  bool edge = false;       // its reaction reaches the torus edge
+  bool edge = false;       // it works only because the reaction wraps around the torus
+  int ox = 0, oy = 0;      // drawing origin: the torus is cut open around (ox, oy) (see PlaneDiffGen)
 };
 
 class SearchResult {
@@ -2327,9 +2328,13 @@ public:
     if (maxCatSize != -1)
       howmany = std::min(howmany, (unsigned)maxCatSize);
 
+    // Each result is drawn in its own cut (info.ox, info.oy): torus cell (x + ox, y + oy) at (x, y).
     LifeState envelope;
-    for (unsigned l = 0; l < howmany; l++)
-      envelope |= historyPat ? results[l].extent | results[l].goal : results[l].extent;
+    for (unsigned l = 0; l < howmany; l++) {
+      LifeState e = historyPat ? results[l].extent | results[l].goal : results[l].extent;
+      e.Move(-results[l].info.ox, -results[l].info.oy);
+      envelope |= e;
+    }
 
     int minI = N, maxI = -1, minJ = N, maxJ = -1;
     for (int j = 0; j < N; j++)
@@ -2360,7 +2365,7 @@ public:
     for (unsigned l = 0; l < howmany; l++)
       for (int j = minJ; j <= maxJ; j++)
         for (int i = minI; i <= maxI; i++) {
-          const int x = i - N / 2, y = j - N / 2;
+          const int x = i - N / 2 + results[l].info.ox, y = j - N / 2 + results[l].info.oy;
           uint8_t v = results[l].init.GetCell(x, y);
           if (historyPat) {
             if (v)
@@ -2374,6 +2379,86 @@ public:
     return GetRLE(vec, historyPat != nullptr);
   }
 };
+
+// First generation (1..gens) at which `init` run on the infinite plane, folded
+// back onto the torus, differs from the same run on the torus; 0 if never.
+// When 0 the torus run is exactly the plane run as far as `gens`.
+// The torus is cut open so that torus cell (ox, oy) is the centre of the plane
+// pattern: cells are taken from [ox - N/2, ox + N/2) x [oy - N/2, oy + N/2).
+static unsigned PlaneDiffGen(const LifeState &init, unsigned gens, int ox = 0, int oy = 0) {
+  const int P = 2 * N + 2 * ((int)gens + 2), off = P / 2;
+  std::vector<uint8_t> cur((size_t)P * P, 0), nxt((size_t)P * P, 0);
+  int x0 = P, x1 = -1, y0 = P, y1 = -1; // live box on the plane
+  for (int y = oy - N / 2; y < oy + N / 2; y++)
+    for (int x = ox - N / 2; x < ox + N / 2; x++)
+      if (init.GetCell(x, y)) {
+        cur[(size_t)(y + off) * P + (x + off)] = 1;
+        x0 = std::min(x0, x + off); x1 = std::max(x1, x + off);
+        y0 = std::min(y0, y + off); y1 = std::max(y1, y + off);
+      }
+  LifeState torus = init;
+  std::vector<uint8_t> fold(N * N);
+  for (unsigned g = 1; g <= gens; g++) {
+    torus.Step();
+    int nx0 = P, nx1 = -1, ny0 = P, ny1 = -1;
+    if (x1 >= 0) {
+      for (int y = y0 - 1; y <= y1 + 1; y++)
+        for (int x = x0 - 1; x <= x1 + 1; x++) {
+          // table index: bit 3*(1-dx) + (dy+1) is the cell at (x+dx, y+dy)
+          unsigned idx = 0;
+          for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+              if (cur[(size_t)(y + dy) * P + (x + dx)])
+                idx |= 1u << (3 * (1 - dx) + (dy + 1));
+          uint8_t v = table[idx] ? 1 : 0;
+          nxt[(size_t)y * P + x] = v;
+          if (v) {
+            nx0 = std::min(nx0, x); nx1 = std::max(nx1, x);
+            ny0 = std::min(ny0, y); ny1 = std::max(ny1, y);
+          }
+        }
+      for (int y = y0 - 1; y <= y1 + 1; y++)
+        std::copy(nxt.begin() + (size_t)y * P + (x0 - 1), nxt.begin() + (size_t)y * P + (x1 + 2),
+                  cur.begin() + (size_t)y * P + (x0 - 1));
+    }
+    x0 = nx0; x1 = nx1; y0 = ny0; y1 = ny1;
+    std::fill(fold.begin(), fold.end(), 0);
+    if (x1 >= 0)
+      for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++)
+          if (cur[(size_t)y * P + x]) {
+            int tx = ((x - off) % N + N) % N, ty = ((y - off) % N + N) % N;
+            fold[ty * N + tx]++;
+          }
+    for (int ty = 0; ty < N; ty++)
+      for (int tx = 0; tx < N; tx++)
+        if (fold[ty * N + tx] != (unsigned)torus.Get(tx, ty))
+          return g;
+  }
+  return 0;
+}
+
+// Origins (see PlaneDiffGen) whose cut runs through the middle of each circular
+// run of empty columns (or rows) in `occupied`; 0 (the plain cut) first.
+static std::vector<int> CutOrigins(row_t occupied) {
+  std::vector<int> out{0};
+  if (occupied == 0 || occupied == ROW_ALL)
+    return out;
+  int start = RowCtz(occupied);
+  for (int k = 1, run = 0; k <= N; k++) {
+    int i = (start + k) % N;
+    if (!((occupied >> i) & 1)) { run++; continue; }
+    if (run > 0) {
+      int m = ((i - run + run / 2) % N + N) % N; // storage index of the gap middle
+      int cut = m >= N / 2 ? m - N : m;            // its coordinate
+      int o = cut + N / 2;
+      if (o >= N / 2) o -= N;
+      if (std::find(out.begin(), out.end(), o) == out.end()) out.push_back(o);
+    }
+    run = 0;
+  }
+  return out;
+}
 
 // The patterns in a square grid, each cropped to its own bounding box (RLE body with "!").
 static std::string GridRLE(const std::vector<LifeState> &states, int gap) {
@@ -2593,7 +2678,7 @@ public:
           for (size_t u = 0; u < r.info.usage.size(); u++)
             sum << (u ? "," : " ") << (r.info.usage[u] + 1);
         }
-        sum << (r.info.edge ? ", reaches the torus edge" : "") << "\n";
+        sum << (r.info.edge ? ", depends on the torus wrap" : "") << "\n";
       } else if (summary && k == 500) {
         sum << "#C (more rows not listed)\n";
       }
@@ -2612,8 +2697,10 @@ public:
     // Each cell shows the starting pattern (pattern + catalysts) of the first solution of a row,
     // cropped to its own bounding box, so the reaction envelope does not blow the cells up.
     std::vector<LifeState> inits;
-    for (auto &c : categories)
+    for (auto &c : categories) {
       inits.push_back(c->results[0].init);
+      inits.back().Move(-c->results[0].info.ox, -c->results[0].info.oy);
+    }
     return GridRLE(inits, gap);
   }
 };
@@ -2691,7 +2778,7 @@ public:
   unsigned rootCount = 0;  // catalysts in place before the search starts (the fixed ones)
   unsigned totalCats = 0;  // rootCount + num-catalyst
   LifeState catalystZone, noCatalystZone, keepEmpty;
-  std::atomic<unsigned> edgeFlagged{0}, edgeDropped{0};
+  std::atomic<unsigned> edgeFlagged{0}, edgeDropped{0}, unwrapped{0};
 
   long long idx{};
   unsigned found{};
@@ -3696,16 +3783,45 @@ public:
     // other side, which cannot happen on the infinite plane.
     LifeState extent = CategoryContainer::Extent(init, categoryContainer->maxgen);
     bool edge = false;
+    int cutX = 0, cutY = 0;
     if (params.torusEdge != "off") {
       for (int k = 0; k < N && !edge; k++)
         edge = extent.GetCell(-N / 2, k) || extent.GetCell(N / 2 - 1, k) || extent.GetCell(k, -N / 2) ||
                extent.GetCell(k, N / 2 - 1);
+      // Only a problem if the wrap changes something the result was judged on:
+      // re-run on the plane up to the last generation the checks looked at.
+      unsigned wrapGen = 0;
+      if (edge) {
+        unsigned checkEnd = std::max(successtime + 3, hasFilter ? validateEnd : 0u);
+        wrapGen = PlaneDiffGen(init, checkEnd);
+        // Often the result is fine on the plane, only cut open at the wrong place
+        // (a catalyst drawn on the far side): try cuts through the other gaps.
+        if (wrapGen > 0) {
+          row_t rows = 0;
+          for (int i = 0; i < N; i++) rows |= init.state[i];
+          std::vector<int> cx = CutOrigins(NonEmptyColumns(init.state)), cy = CutOrigins(rows);
+          for (int ax : cx) {
+            for (int ay : cy) {
+              if ((ax || ay) && PlaneDiffGen(init, checkEnd, ax, ay) == 0) {
+                cutX = ax; cutY = ay; wrapGen = 0;
+                break;
+              }
+            }
+            if (wrapGen == 0) break;
+          }
+          if (wrapGen == 0) {
+            unwrapped++;
+            description = DescribeSolution(conf, successtime, cutX, cutY);
+          }
+        }
+        edge = wrapGen > 0;
+      }
       if (edge && params.torusEdge == "drop") {
         edgeDropped++;
         return;
       }
       if (edge)
-        description += " | REACHES THE TORUS EDGE (may wrap around)";
+        description += " | DEPENDS ON THE TORUS WRAP (differs on the plane from gen " + std::to_string(wrapGen) + ")";
     }
 
     SolutionInfo info;
@@ -3713,6 +3829,8 @@ public:
     info.desc = description;
     info.catCount = conf.count;
     info.edge = edge;
+    info.ox = cutX;
+    info.oy = cutY;
     for (unsigned j = 0; j < conf.count; j++) {
       int idx = catalysts[conf.curs[j]].inputIndex;
       if (idx >= 0 && std::find(info.usage.begin(), info.usage.end(), idx) == info.usage.end())
@@ -3744,7 +3862,8 @@ public:
   }
 
   // One line per solution: where each catalyst sits (oriented RLE + top-left).
-  std::string DescribeSolution(const Configuration &conf, unsigned successtime) const {
+  // Positions are given in the window [ox - N/2, ox + N/2) x [oy - N/2, oy + N/2).
+  std::string DescribeSolution(const Configuration &conf, unsigned successtime, int ox = 0, int oy = 0) const {
     std::stringstream ss;
     ss << "done by gen " << successtime;
     if (!params.symmetryChain.empty())
@@ -3752,9 +3871,10 @@ public:
     for (unsigned j = 0; j < conf.count; j++) {
       const CatalystData &c = catalysts[conf.curs[j]];
       LifeState placed = c.state;
-      placed.Move(conf.curx[j], conf.cury[j]);
+      placed.Move(conf.curx[j] - ox, conf.cury[j] - oy);
       int x0, y0, w, h;
       std::string rle = BoundingBoxRle(placed, x0, y0, w, h);
+      x0 += ox; y0 += oy;
       if (c.fixed)
         ss << " | fixed-cat [" << c.name << "] top-left (" << x0 << "," << y0 << ")";
       else
@@ -5222,10 +5342,13 @@ int main(int argc, char *argv[]) {
     printf("Catalysed oscillators found: %zu (in %s)\n", searcher.oscillators.size(),
            AddSuffix(searcher.params.outputFile, "_osc").c_str());
   if (searcher.edgeFlagged > 0)
-    printf("Solutions reaching the torus edge (marked in output-list; \"torus-edge drop\" removes them, \"torus 128\" gives more room): %u\n",
+    printf("Solutions that depend on the torus wrap (differ on the plane; marked; \"torus-edge drop\" removes them, \"torus 128\" gives more room): %u\n",
            searcher.edgeFlagged.load());
+  if (searcher.unwrapped > 0)
+    printf("Solutions drawn cut open at another place on the torus (same on the plane only that way): %u\n",
+           searcher.unwrapped.load());
   if (searcher.edgeDropped > 0)
-    printf("Solutions dropped because they reach the torus edge: %u\n", searcher.edgeDropped.load());
+    printf("Solutions dropped because they depend on the torus wrap: %u\n", searcher.edgeDropped.load());
   searcher.PrintUsage();
   printf("Total elapsed time: %f seconds\n", searcher.ElapsedSeconds());
 }

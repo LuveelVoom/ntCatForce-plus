@@ -314,3 +314,19 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
     New solutions not re-simulated in casim.
     Cache names bumped to `maskpack4-` / `masks/maskraw4-`, since old packs hold the wrong masks
     under the same key; old `maskpack3-*` files are ignored and can be deleted.
+
+- 2026-11-29, torus-edge check made exact: a solution whose extent touches the torus edge is re-run on the plane
+  (`PlaneDiffGen`, dense grid N + 2(gens+2), rule `table`) up to max(successtime + 3, validateEnd if filters), folded
+  onto the torus and compared every gen. Only a difference marks it ("DEPENDS ON THE TORUS WRAP (differs on the plane
+  from gen g)", `info.edge`, summary "depends on the torus wrap"); `torus-edge drop` now drops only those.
+  PDLL-biglist (B3/S023, 10 threads, 169 s): same 24 outcomes / 31 solutions; flagged 21 rows -> 2 rows (3 solutions,
+  diverge at gens 125/129 before recovery at 147). casim check of the old unique file gave the same two squares
+  (and the same gens). Suite unchanged. Not tested: MAP rules (table bit order), torus 128, filter runs.
+  Same day, unwrapping: the user's wrapped-looking results (PDLL unique squares 22, 23) were real plane results cut open at
+  the wrong place (bottom eater belongs 64 rows up). When the plain cut differs on the plane, ReportSolution tries cuts
+  through the middle of every empty column/row gap (`CutOrigins`, `PlaneDiffGen(init, gens, ox, oy)`); the first that
+  matches sets `info.ox/oy`, which Category::RLE (results + history), UniqueRLE and DescribeSolution use as the drawing
+  window [o-32, o+32). PDLL rerun: 3 solutions unwrapped, 0 flagged, same 24 torus states; casim: all 24 squares as
+  drawn equal the torus up to recovery (squares 1, 19 differ only at 241 / 212). Suite unchanged.
+  Not done: cfdata / --merge don't store ox/oy (merged output draws the plain cut); a needed layout wider than 64
+  can't be drawn this way and stays flagged.
