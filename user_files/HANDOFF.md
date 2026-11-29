@@ -315,6 +315,11 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
     Cache names bumped to `maskpack4-` / `masks/maskraw4-`, since old packs hold the wrong masks
     under the same key; old `maskpack3-*` files are ignored and can be deleted.
 
+- 2026-11-28, generator: "Whole pattern as one catalyst" checkbox under the catalyst paste box (`#catPasteWhole`,
+  not saved in the draft): all pieces of the paste become one cat line at their pasted offsets. Checked in jsdom
+  with the user's 3-piece paste (B2cin3aceiy4cqr5k6eik78/S12-ck3cikqy4-knrtw5aknqr6ac7e8): off -> 3 cats, on -> 1.
+  That paste's right piece (`bo$2o$bo!`) is a c/2 west ship in that rule (casim), so the whole is not stable.
+
 - 2026-11-29, torus-edge check made exact: a solution whose extent touches the torus edge is re-run on the plane
   (`PlaneDiffGen`, dense grid N + 2(gens+2), rule `table`) up to max(successtime + 3, validateEnd if filters), folded
   onto the torus and compared every gen. Only a difference marks it ("DEPENDS ON THE TORUS WRAP (differs on the plane

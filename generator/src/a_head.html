@@ -300,6 +300,7 @@ button.seg.on { border-color: var(--accent); background: var(--accent-soft); }
       <textarea id="catPaste" rows="3" spellcheck="false" placeholder="A Golly pattern with catalysts spaced apart, or cat lines from a catalyst list"></textarea>
       <small>Objects at least two cells apart become separate catalysts. Repeats (in any orientation) are skipped.</small>
     </label>
+    <label class="check"><input type="checkbox" id="catPasteWhole"><span>Whole pattern as one catalyst<small>Separated pieces stay together at their pasted offsets and are placed as a unit.</small></span></label>
     <div class="btnrow"><button id="catPasteGo">Add pasted catalysts</button><span id="catPasteMsg" class="msg"></span></div>
     <div id="orientFix" class="callout tip" hidden></div>
     <div id="cats" class="list"></div>

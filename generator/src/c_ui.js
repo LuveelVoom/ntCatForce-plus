@@ -1308,7 +1308,8 @@ function pasteCatalysts() {
     const cl = cleanRle(txt);
     if (cl.error) { m.className = 'msg err'; m.textContent = cl.error; return; }
     const comps = splitComponents(decodeRle(cl.rle).cells);
-    for (const g of clusterObjects(comps.map(bbox), 1)) {
+    const groups = $('#catPasteWhole').checked ? [comps.map((_, k) => k)] : clusterObjects(comps.map(bbox), 1);
+    for (const g of groups) {
       const cells = [].concat(...g.map(k => comps[k])), b = bbox(cells);
       const r = addCatalyst(encodeRle(cells.map(([x, y]) => [x - b.x0, y - b.y0])));
       if (r === 'ok') added++; else if (r === 'dup') dup++;
