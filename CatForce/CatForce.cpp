@@ -246,6 +246,33 @@ static std::string AddSuffix(const std::string &name, const std::string &suffix)
   return name.substr(0, dot) + suffix + name.substr(dot);
 }
 
+// Splits an RLE body into lines of at most 70 characters, breaking only between
+// runs (never inside a count or a two-letter state). Golly reads at most 20000
+// characters of a line and rejects a count cut off at the end of one
+// ("Illegal whitespace after count"), so one long line can fail to load.
+static std::string WrapRle(const std::string &body, size_t width = 70) {
+  std::string out, line, run;
+  out.reserve(body.size() + body.size() / width + 1);
+  for (size_t i = 0; i < body.size(); i++) {
+    char c = body[i];
+    if (c == '\n' || c == '\r')
+      continue;
+    run += c;
+    if (('0' <= c && c <= '9') || ('p' <= c && c <= 'y' && i + 1 < body.size() && 'A' <= body[i + 1] && body[i + 1] <= 'X'))
+      continue; // the run isn't complete yet
+    if (!line.empty() && line.size() + run.size() > width) {
+      out += line;
+      out += '\n';
+      line.clear();
+    }
+    line += run;
+    run.clear();
+  }
+  out += line + run;
+  out += '\n';
+  return out;
+}
+
 // Writes a text file via a temporary name + rename, so a crash or a second
 // Ctrl-C during a save never leaves a half-written results file.
 static void SaveTextAtomically(const std::string &fname, const std::string &text) {
@@ -3299,7 +3326,7 @@ public:
       std::string body = categoryContainer->CategoriesRLE(params.maxCatSize, params.outputGap, nullptr, &rows);
       SaveTextAtomically(params.outputFile,
                          RleHeaderComments(categoryContainer->categories.size(), found, false) + rows +
-                         "x = 0, y = 0, rule = " + RuleForHeader() + "\n" + body);
+                         "x = 0, y = 0, rule = " + RuleForHeader() + "\n" + WrapRle(body));
       SaveTextAtomically(DataFileName(),
                          categoryContainer->DataFile("# input " + params.inputFile + " | rule " + RuleForHeader() +
                                                      " | torus " + std::to_string(N) + " | max-gen " + std::to_string(params.maxGen) +
@@ -3315,14 +3342,14 @@ public:
                            "#C History version: white = starting pattern (turns red where it dies), "
                            "red = where the goal was found, green = catalysts.\n" +
                            "x = 0, y = 0, rule = " + HistoryRuleForHeader() + "\n" +
-                           categoryContainer->PackedRLE(params.maxCatSize, params.outputGap, &startPattern));
+                           WrapRle(categoryContainer->PackedRLE(params.maxCatSize, params.outputGap, &startPattern)));
       }
 
       SaveTextAtomically(UniqueFileName(),
                          "#C CatForce: one square per distinct outcome (" +
                          std::to_string(categoryContainer->categories.size()) + ")\n" +
                          "x = 0, y = 0, rule = " + RuleForHeader() + "\n" +
-                         categoryContainer->UniqueRLE(params.outputGap));
+                         WrapRle(categoryContainer->UniqueRLE(params.outputGap)));
 
       if (params.oscMax > 0) {
         std::stringstream osc;
@@ -3334,7 +3361,7 @@ public:
           osc << "#C " << (i + 1) << ": " << oscillators[i].desc << "\n";
           inits.push_back(oscillators[i].osc);
         }
-        osc << "x = 0, y = 0, rule = " << RuleForHeader() << "\n" << GridRLE(inits, params.outputGap);
+        osc << "x = 0, y = 0, rule = " << RuleForHeader() << "\n" << WrapRle(GridRLE(inits, params.outputGap));
         SaveTextAtomically(AddSuffix(params.outputFile, "_osc"), osc.str());
       }
 
@@ -3355,7 +3382,7 @@ public:
         SaveTextAtomically(params.fullReportFile,
                            RleHeaderComments(fullCategoryContainer->categories.size(), fullfound, true) +
                            "x = 0, y = 0, rule = " + RuleForHeader() + "\n" +
-                           fullCategoryContainer->CategoriesRLE(params.maxCatSize, params.outputGap));
+                           WrapRle(fullCategoryContainer->CategoriesRLE(params.maxCatSize, params.outputGap)));
         std::cout << "Done!" << std::endl;
       }
     }

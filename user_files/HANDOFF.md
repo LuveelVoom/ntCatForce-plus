@@ -340,3 +340,11 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
   Category::RLE body) out left to right in lines of width max(widest row, sqrt(total area)) (`PackedRLE`), same order.
   results.rle unchanged (its `#C row ... at y` lines need one row per line). Hook search (B3/S023, 663 outcomes):
   4211x39905 -> 4219x2438, same cell counts per state; suite unchanged. A row with many results sets the line width.
+
+- 2026-12-05, RLE line wrapping: Golly/LifeViewer sometimes refused results with "Illegal whitespace after count".
+  Cause (Golly gollybase/readpattern.cpp): getline reads at most LINESIZE = 20000 chars and the rest of the line
+  comes back as the next "line"; readrle rejects a count still open at a line end. CatForce wrote every RLE body as
+  one line (tests/intb: 489,539 chars, 12 of the 20000-char cuts fall inside a count). `WrapRle` now splits the
+  bodies of results, _history, _unique, _osc and the full report into lines of <= 70 chars, never inside a count or a
+  two-letter state. Old vs new binary, threads 1, conway/baitA/intb/ex_match/ex_p34/goal: decoded cells identical in
+  every file (history included). _osc not exercised (no test makes oscillators). LifeViewer's limit not checked.
