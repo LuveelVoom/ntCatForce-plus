@@ -348,3 +348,10 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
   bodies of results, _history, _unique, _osc and the full report into lines of <= 70 chars, never inside a count or a
   two-letter state. Old vs new binary, threads 1, conway/baitA/intb/ex_match/ex_p34/goal: decoded cells identical in
   every file (history included). _osc not exercised (no test makes oscillators). LifeViewer's limit not checked.
+
+- 2026-12-12, `match <gen> <rle> oriented`: only the orientation as written, any position (`filterOriented`,
+  C1 instead of D8 in the MATCHFILTER loop of ValidateFilters). Anything else after the RLE is now an error
+  (was ignored). Tests match-oriented (U transposed, 2 = same set as ex_match) and match-oriented0 (U as written,
+  0): ex_match's goal is the U in the gen-98 debris, transposed (casim: at (24,13) and its 180-degree image only).
+  Suite matches. Generator not updated (no field; use "Extra lines" or edit the match line). Not tested: MAP rules,
+  torus 128.

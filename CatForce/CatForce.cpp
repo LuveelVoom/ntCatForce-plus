@@ -87,6 +87,8 @@ public:
   std::vector<int> filterGen;
   std::vector<std::pair<int, int>> filterGenRange;
   std::vector<FilterType> filterType;
+  // match only: "oriented" = only the orientation as written (any position)
+  std::vector<bool> filterOriented;
 
   int maxCatSize;
 
@@ -1371,7 +1373,10 @@ void ReadParams(const std::string& fname, std::vector<CatalystInput> &catalysts,
     if (elems[0] == filter || elems[0] == orfilter || elems[0] == andfilter || elems[0] == matchfilter) {
       const bool isMatch = elems[0] == matchfilter;
       if (elems.size() < (isMatch ? 3u : 5u))
-        Die("Format: " + elems[0] + (isMatch ? " <gen or range> <rle>" : " <gen or range> <rle> <dx> <dy>"));
+        Die("Format: " + elems[0] + (isMatch ? " <gen or range> <rle> [oriented]" : " <gen or range> <rle> <dx> <dy>"));
+      if (isMatch && elems.size() > 3 && (elems[3] != "oriented" || elems.size() > 4))
+        Die("Format: match <gen or range> <rle> [oriented]");
+      params.filterOriented.push_back(isMatch && elems.size() > 3);
       CheckRle(elems[2], elems[0]);
 
       std::vector<std::string> rangeElems;
@@ -3608,7 +3613,7 @@ public:
 
         if (shouldCheck && (params.filterType[k] == MATCHFILTER)) {
           LifeState withoutCatalysts = workspace & ~catalystState;
-          for (auto sym : SymmetryGroupFromEnum(StaticSymmetry::D8)) {
+          for (auto sym : SymmetryGroupFromEnum(params.filterOriented[k] ? StaticSymmetry::C1 : StaticSymmetry::D8)) {
             LifeTarget transformed = targetFilter[k];
             transformed.Transform(sym);
             LifeState matches = withoutCatalysts.Match(transformed);

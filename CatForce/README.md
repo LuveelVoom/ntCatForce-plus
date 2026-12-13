@@ -95,7 +95,7 @@ denote optional parameters.
 | `search-area` | `x y w h` | Search area. Forms a union with other `search-area` rectangles |
 | `exclude-area` | `x y w h` | Removes a rectangle from the search area; may be combined with other `exclude-area` rectangles |
 | `(and/or)filter` | `genOrRange rle dx dy` | Filter that must be matched for the solution to be accepted (see below) |
-| `match` | `genOrRange rle` | Filter that checks whether the pattern occurs anywhere |
+| `match` | `genOrRange rle [oriented]` | Filter that checks whether the pattern occurs anywhere; with `oriented`, only in the orientation written |
 | `max-junk` | `n` | For filters, the maximum non-matching non-catalyst population |
 | `stop-after-cats-destroyed` | `n` | Filters are only checked until `n` generations after the first catalyst disappears for good |
 | `goal-survive` | `n` or `auto` | Generations a range or `match` goal must survive on its own after it is found (see below) |
@@ -174,7 +174,10 @@ kept. There are two variants: `andfilter` and `orfilter`. Every
 `andfilter ...` must match and at least one `orfilter ...` must match
 for the solution to succeed. A `match` filter pattern-matches the
 solution for the specified pattern, and succeeds if the pattern occurs
-anywhere (and otherwise behaves like an `andfilter`).
+anywhere (and otherwise behaves like an `andfilter`). It tries all 8
+orientations of the pattern; `match <gen> <rle> oriented` accepts only the
+orientation as written (any position), e.g. a spaceship going one way. In a
+non-isotropic MAP rule, `oriented` is usually what you want.
 
 Filters that use a range of generations will only succeed after every
 catalyst has interacted.
