@@ -1,0 +1,14 @@
+# Escaped c/4 ship caught by a p24 any-phase catalyst (from PDLL-biglist): the catch works at many places
+# along the path and mirrored across the ship's axis. 146 solutions with keep-duplicates (73 different starting
+# states), 9 with duplicate removal.
+rule B3/S23-a5
+max-gen 120
+num-catalyst 1
+stable-interval 8
+stop-after-cats-destroyed 1
+pat obb$obo$3o! -1 -1
+match 1-120 3o$o2b2o$b3o$2bo!
+spaceship-cutoff 6
+fixed-cat 6b2o$b2o2bobo$b6ob2o$o4bobobo$bo2bob3o$bobobobo$4bo2bo$7b2o$4b2ob2o$6bo! -9 -13 4 period 24
+cat 4bo$2bo$bobo3bo$2bobob2o$o2bo3bo2$3bo$2b3o! 4 -4 -4 + any-phase period 24
+output o_ship-osc.rle

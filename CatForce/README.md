@@ -375,11 +375,14 @@ Ctrl-C stops the search and saves everything found so far. A second Ctrl-C quits
 
 **Escaped spaceships**: when a spaceship leaves the reaction and is caught by a catalyst (or a group of catalysts),
 the same catch k ship displacements further along its path is the same solution with that part of the reaction
-k periods later. Such solutions count once (the first found is kept). They are merged only when the catch and the
+k periods later (an oscillating catalyst then sits k ship periods further on in its own cycle). In isotropic rules
+the catch mirrored across a symmetric ship's axis is the same solution too. Such solutions count once (the first
+found is kept). They are merged only when the catch and the
 rest of the reaction never interact: from the generation before the catch to the end of the checks (max-gen, or the
 last goal generation), the run must equal the rest and the ship with its catalysts run separately, and the moved
 version must run exactly as that with the catch earlier. A catch whose debris or output later meets the rest of the
-reaction is kept at every position. Not applied in searches with `symmetry`. `keep-ship-shifts yes` keeps them all.
+reaction is kept at every position. Not applied in searches with `symmetry`, nor to results that depend on the
+torus wrap. `keep-ship-shifts yes` keeps them all.
 
 **Combining runs (`--merge`)**: every run also writes `<output>.cfdata`, a plain
 text list of its results. These files can be merged:

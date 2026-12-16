@@ -399,3 +399,26 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
   dividing the ship period); ships with p > 1024 or > 150 cells are not detected (their shifts are kept).
   Generator: checkbox "Keep every position of an escaped-spaceship catch" (`keepShipShifts`, writes/imports
   `keep-ship-shifts yes`); jsdom: import/export/toggle work, all 21 tests/*.in export identically to the old page.
+
+- 2026-12-15, fix after the user's PDLL-biglist run (B3/S23-a5, p24/p16/p20 any-phase catalysts, goal match): it barely
+  deduplicated (14695 -> 14164 on re-merge). The pattern itself is not a ship; a c/4 orthogonal ship (5 cells, (0,1)/4)
+  escapes after the first catalyst and the second catches it. Three problems in ShipShiftKey:
+  1. First contact used "cells in the piece's ZOI differ" at gen g; an oscillator's ZOI moves, so touches were seen
+     late (gen 60 instead of 34). Now exact: first g where run != (run without the piece) | (piece alone).
+  2. A step back required the group's phase at s-p == at s (never for p24 vs ship p4). Now the moved-back group is
+     also advanced p gens (`q.Step(p)`), which is the equivalent catch.
+  3. Catches mirrored across the ship's axis (T(ship) == ship, isotropic rules only) were not merged. At a dead end
+     the key tries each such T (checked exactly: until s, run-without-group | T(group alone); from s, rest |
+     T(ship + group)); if the image can step back further it carries on from it (catch time strictly drops), else
+     the smallest image key is kept. Needed because the rest (catalyst 1) is asymmetric: one twin can be pushed
+     back further than the other (s 21 vs 17).
+  Also: results flagged as depending on the torus wrap get no ship key (4 of them had been merged with plane
+  results: a ship coming round the torus is "the same catch"; first-found-kept could then drop the plane one).
+  The full-report container (reportAll) still uses the key without that check (edge isn't computed there).
+  PDLL re-merge (`--merge` of its cfdata, 37 s): 14695 -> 6465 (763 -> 346 rows); all 1033 torus-flagged kept;
+  all dropped ones checked in casim (Python: kept partner with the same other catalyst, rest = pattern + that
+  catalyst minus the ship; from the catch on, run = rest | isometry of the partner's caught part, time-shifted).
+  Test `tests/ship-osc.in` (fixed catalyst 1 + one p24 any-phase cat line): 146 (73 distinct starts) -> 9;
+  the 64 merges verified in casim; no two of the 9 related (no missed merges). Suite matches (ship-osc-on 9).
+  Earlier tests unchanged (e1 6, h1 218, n1 8, h1G 108, e1P 8, e1T 6, m1 4; whole-pattern g/s/m/n2 6/6/4/8).
+  Not handled: glide-symmetric ships (mirror image = another phase), mirrors in non-isotropic MAP rules.

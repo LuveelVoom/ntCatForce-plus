@@ -14,6 +14,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include <functional>
 #include <thread>
 #include <mutex>
 #include <atomic>
@@ -3993,9 +3994,13 @@ public:
     info.edge = edge;
     info.ox = cutX;
     info.oy = cutY;
-    needKey();
-    info.hasKey = dedupKey.hasKey;
-    info.key = dedupKey.key;
+    // A result that depends on the torus wrap keeps its own starting state as key: a ship
+    // that comes round the torus is otherwise "the same catch" as a plane result's.
+    if (!edge) {
+      needKey();
+      info.hasKey = dedupKey.hasKey;
+      info.key = dedupKey.key;
+    }
     for (unsigned j = 0; j < conf.count; j++) {
       int idx = catalysts[conf.curs[j]].inputIndex;
       if (idx >= 0 && std::find(info.usage.begin(), info.usage.end(), idx) == info.usage.end())
@@ -4235,10 +4240,15 @@ public:
         LifeState allAlone;
         for (unsigned i = 0; i < np; i++) Ch[i] = hist(pieces[i], tEnd);
 
-        // first contact of piece j
+        // first gen at which piece j makes a difference: the run differs from
+        // (run without it) | (it alone). (A test inside the piece's own neighbourhood
+        // misses touches of an oscillator whose next phase has moved away.)
+        LifeState Xo = P0;
+        for (unsigned i = 0; i < np; i++) if (i != j) Xo |= pieces[i];
+        std::vector<LifeState> Xoh = hist(Xo, tEnd);
         unsigned cj = 0;
-        for (unsigned g = 0; g <= tEnd && !cj; g++)
-          if (!((Xh[g] & Ch[j][g].ZOI()) == Ch[j][g])) cj = g;
+        for (unsigned g = 1; g <= tEnd && !cj; g++)
+          if (!(Xh[g] == (Xoh[g] | Ch[j][g]))) cj = g;
         if (cj == 0) { done[j] = true; break; }
         const unsigned s = cj - 1;
 
@@ -4256,7 +4266,7 @@ public:
           if (comp.GetPop() > 150) { small = false; break; }
         }
         int p = 0, dx = 0, dy = 0;
-        if (!small || !ShipMotion(comp, pmax, p, dx, dy) || (int)s < p) { done[j] = true; break; }
+        if (!small || !ShipMotion(comp, pmax, p, dx, dy)) { done[j] = true; break; }
 
         // group: pieces caught by the ship's sub-reaction (grown from mismatches)
         std::vector<bool> inG(np, false);
@@ -4267,7 +4277,7 @@ public:
           LifeState W = P0, G;
           for (unsigned i = 0; i < np; i++) (inG[i] ? G : W) |= pieces[i];
           Wh = hist(W, tEnd);
-          Gh = hist(G, tEnd);
+          Gh = hist(G, tEnd + p);
           bool pre = true;
           for (unsigned g = 0; g <= s && pre; g++) pre = Xh[g] == (Wh[g] | Gh[g]);
           if (!pre) break;
@@ -4285,30 +4295,104 @@ public:
         }
         if (!ok) { done[j] = true; break; }
 
-        // the same group one ship step earlier
-        const unsigned s0 = s - p;
-        LifeState compB = moved(comp, -dx, -dy);
-        bool ok2 = Gh[s0] == Gh[s] && (Wh[s0] & compB) == compB;
-        std::vector<LifeState> Y(pieces);
-        LifeState Y0 = P0;
-        for (unsigned i = 0; i < np; i++) {
-          if (inG[i]) Y[i] = moved(pieces[i], -dx, -dy);
-          Y0 |= Y[i];
-        }
-        if (ok2) {
-          std::vector<LifeState> Rb = hist(Wh[s0] & ~compB, p);
-          ok2 = Rb[p] == R[0];
+        // The same catch one ship step earlier: the group moved back by (dx, dy) and
+        // p gens further on in its own evolution (an oscillating catalyst is then met
+        // in the same phase as before). `grp(g)` / `sb(q)`: the group alone at gen g and
+        // ship + group from gen s, for `ps` (the pieces now, or their mirror image).
+        std::vector<LifeState> Rb;
+        auto tryShift = [&](const std::vector<LifeState> &ps, const std::function<LifeState(unsigned)> &grp,
+                            const std::function<LifeState(unsigned)> &sb, std::vector<LifeState> &Yout) {
+          if ((int)s < p) return false;
+          const unsigned s0 = s - p;
+          LifeState compB = moved(comp, -dx, -dy);
+          if (!((Wh[s0] & compB) == compB)) return false;
+          if (Rb.empty()) Rb = hist(Wh[s0] & ~compB, p);
+          if (!(Rb[p] == R[0])) return false;
+          Yout = ps;
+          LifeState Y0 = P0;
+          for (unsigned i = 0; i < np; i++) {
+            if (inG[i]) { LifeState q = ps[i]; q.Step(p); Yout[i] = moved(q, -dx, -dy); }
+            Y0 |= Yout[i];
+          }
           std::vector<LifeState> Yh = hist(Y0, tEnd);
-          for (unsigned g = 0; g <= s0 && ok2; g++)
-            ok2 = Yh[g] == (Wh[g] | moved(Gh[g], -dx, -dy));
-          for (unsigned g = s0; g <= tEnd && ok2; g++)
-            ok2 = Yh[g] == ((g < s ? Rb[g - s0] : R[g - s]) | moved(sub[g - s0], -dx, -dy));
+          for (unsigned g = 0; g <= s0; g++)
+            if (!(Yh[g] == (Wh[g] | moved(grp(g + p), -dx, -dy)))) return false;
+          for (unsigned g = s0; g <= tEnd; g++)
+            if (!(Yh[g] == ((g < s ? Rb[g - s0] : R[g - s]) | moved(sb(g - s0), -dx, -dy)))) return false;
+          return true;
+        };
+        std::vector<LifeState> Y;
+        if (tryShift(pieces, [&](unsigned g) { return Gh[g]; }, [&](unsigned q) { return sub[q]; }, Y)) {
+          pieces = Y; // accepted: try one more step back
+          continue;
         }
-        if (!ok2) {
-          for (unsigned i = 0; i < np; i++) if (inG[i]) done[i] = true;
-          break;
+        // Pushed back as far as it goes. A rotation/reflection T with T(ship) == ship
+        // (isotropic rules): the group replaced by its image catches the ship in the
+        // mirrored way (checked exactly: until s, run-without-group | T(group alone); from
+        // s, rest | T(ship + group)). If the image can go further back, carry on from it
+        // (the catch time drops every time, so this ends); otherwise the key keeps the
+        // smallest of the images at this depth. Mirror twins thus end at the same state.
+        bool carried = false;
+        if (RuleIsIsotropic()) {
+          const SymmetryTransform d4[] = {ReflectAcrossX, ReflectAcrossY, Rotate90, Rotate270,
+                                          Rotate180OddBoth, ReflectAcrossYeqX, ReflectAcrossYeqNegX};
+          auto keyOf = [&](const std::vector<LifeState> &ps) {
+            LifeState k = P0;
+            for (const LifeState &pc : ps) k |= pc;
+            return k;
+          };
+          auto less = [](const LifeState &a, const LifeState &b) {
+            for (int i = 0; i < N; i++)
+              if (a.state[i] != b.state[i]) return a.state[i] < b.state[i];
+            return false;
+          };
+          std::vector<LifeState> best = pieces;
+          LifeState bestKey = keyOf(best);
+          int rx = 0, ry = 0;
+          for (int x = 0; x < N; x++)
+            if (comp.state[x]) { rx = x; ry = RowCtz(comp.state[x]); break; }
+          for (SymmetryTransform t : d4) {
+            LifeState tc = comp;
+            tc.Transform(t);
+            int mx = 0, my = 0;
+            bool fits = false;
+            for (int x = 0; x < N && !fits; x++)
+              for (row_t r = tc.state[x]; r && !fits; r &= r - 1) {
+                int y = RowCtz(r);
+                mx = ((rx - x) % N + N) % N; my = ((ry - y) % N + N) % N;
+                fits = moved(tc, mx, my) == comp;
+              }
+            if (!fits) continue;
+            auto T = [&](LifeState st) { st.Transform(t); st.Move(mx, my); st.RecalculateMinMax(); return st; };
+            std::vector<LifeState> M(pieces);
+            LifeState M0 = P0;
+            for (unsigned i = 0; i < np; i++) {
+              if (inG[i]) M[i] = T(pieces[i]);
+              M0 |= M[i];
+            }
+            std::vector<LifeState> Mh = hist(M0, tEnd);
+            bool okM = true;
+            for (unsigned g = 0; g <= s && okM; g++)
+              okM = Mh[g] == (Wh[g] | T(Gh[g]));
+            for (unsigned g = s; g <= tEnd && okM; g++)
+              okM = Mh[g] == (R[g - s] | T(sub[g - s]));
+            if (!okM) continue;
+            std::vector<LifeState> YM;
+            if (tryShift(M, [&](unsigned g) { return T(Gh[g]); }, [&](unsigned q) { return T(sub[q]); }, YM)) {
+              pieces = YM;
+              carried = true;
+              break;
+            }
+            LifeState mk = keyOf(M);
+            if (less(mk, bestKey)) { best = M; bestKey = mk; }
+          }
+          if (!carried)
+            pieces = best;
         }
-        pieces = Y; // accepted: try one more step back
+        if (carried)
+          continue;
+        for (unsigned i = 0; i < np; i++) if (inG[i]) done[i] = true;
+        break;
       }
     }
     LifeState key = P0;
@@ -4429,7 +4513,7 @@ public:
           info.desc += "\t" + f[k];
         const unsigned firstGen = atoi(f[0].c_str());
         LifeState init = info.cats | patSym;
-        if (!params.keepDuplicates && !params.keepShipShifts && params.symmetryChain.empty()) {
+        if (!params.keepDuplicates && !params.keepShipShifts && params.symmetryChain.empty() && !info.edge) {
           // the catalysts as placed, from the description ("as <rle> top-left (x,y)")
           std::vector<LifeState> units;
           for (size_t at = info.desc.find(" as "); at != std::string::npos; at = info.desc.find(" as ", at + 4)) {
