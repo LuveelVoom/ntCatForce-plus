@@ -355,3 +355,47 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
   0): ex_match's goal is the U in the gen-98 debris, transposed (casim: at (24,13) and its 180-degree image only).
   Suite matches. Generator not updated (no field; use "Extra lines" or edit the match line). Not tested: MAP rules,
   torus 128.
+
+- 2026-12-15, duplicate removal along a spaceship's path: if the whole starting pattern (pat + symmetry images +
+  baits + also-required) satisfies step_p(P) == P moved by a nonzero (dx, dy) (smallest p <= min(max-gen, 1024)),
+  `CategoryContainer::Canonical` maps each solution to its state at the last multiple of p before the pattern and
+  the catalysts first interact (exact union check against both run alone), moved back by k*(dx, dy); that canonical
+  state is what IsDuplicate compares (after the static symmetries). Equal canonical states = same evolution up to a
+  shift in time and space, so it never merges different reactions (at worst misses one, e.g. a pattern wrapped
+  across the torus edge is not detected as moving). Any rule (no isotropy needed). Search itself unchanged; off with
+  keep-duplicates. Checked single-threaded against shift classes computed in Python from the keep-duplicates lists:
+  glider B3/S23 72 -> 6; B2-a/S12 c/6 ship 16 -> 2, 2 catalysts 40 -> 8; non-isotropic MAP (B3/S23 + birth on
+  NW+SE only, glider still (1,1)/4 in casim) 48 -> 4; glider + its transpose (shift + reflection) 114 -> 6.
+  Test `tests/ship-dedup.in`; suite.sh also runs it with dedup on (`ship-dedup-on`, 2).
+  Not done (would be unsafe): pruning placements whose first contact is >= p gens after an earlier possible one.
+
+- 2026-12-15, escaped spaceships (on by default, `keep-ship-shifts yes` keeps them; `keep-duplicates yes` turns off
+  everything): `ShipShiftKey` (Searcher) builds the dedup key (`SolutionInfo::key`, used by CategoryContainer::Add
+  instead of init, then the whole-pattern Canonical and static symmetries as before). Catalysts are split into
+  8-connected pieces (works for --merge too, which only has the catalyst cells). For piece j: first contact gen c;
+  at s = c-1 the active cells near it (distance-2 flood, <= 150 cells, excluding all pieces run alone) must be a
+  spaceship (`ShipMotion`, p <= min(tEnd, 1024)). Group G = {j}, grown by pieces near the first mismatch. Accepted
+  step: until s, run == run-without-G | G alone; from s to tEnd (= max(container maxgen, validateEnd if filters)),
+  run == (rest without ship, alone) | (ship + G, alone); G has the same phase at s-p and s; the run with G moved by
+  -(dx,dy) is, until s-p, run-without-G | moved G alone and from s-p exactly (rest, whose state reaches the same one
+  at s) | (ship + G part moved, p earlier). Repeated while accepted, so a key is the catch pushed back as far as
+  exact steps go; equal keys = only the timing of independent catches differs. Off in symmetric searches.
+  Computed outside the lock, lazily (not for solutions the filters reject). Cost ~70 us/solution (intb 2193
+  solutions: 0.30 -> 0.45 s, 1 thread); highlife2 unchanged.
+  Checked single-threaded, Python shift relation + casim: block+glider B3/S23 72 -> 6; Herschel 2 cats (cutoff off
+  and 10) 341 -> 218, the 4 classes left with 2 members are second catalysts hit by the main reaction, not the glider
+  (casim); B2-a/S12 ship+domino 2 cats 64 -> 8; non-isotropic MAP 48 -> 4. Every dropped solution: casim confirms its
+  final non-ship cells = rest + kept partner's caught part moved by k*d (189+56+44). 8 threads and --merge of 3 parts
+  give the same 218. Test `tests/ship-escape.in` (72; with dedup 6, `ship-escape-on` in suite.sh).
+  Found while doing this: `LifeState::FirstOn()` without AVX2 (all Apple silicon) returns a cell of the last non-empty
+  group of 4 columns, not the first live cell; not changed (callers only need some live cell). `ShipMotion` tries every
+  live cell instead (a plain first cell is also not translation-consistent across the torus wrap); the whole-pattern
+  ship detection now uses it too (before, it could miss a pattern straddling x = +-32).
+  Same day, after testing: catalysts move as whole placed catalysts (search: from conf; --merge: parsed from the
+  description's "as <rle> top-left (x,y)", leftover cells such as fixed-cats split into pieces). Before, an
+  eater+blinker cat line (one catalyst, two parts) was never merged (96 -> 96); now 96 -> 8, casim confirms all 88.
+  Also checked: torus 128 (72 -> 6, 341 -> 218), goal search (Herschel + `match 50 2o$2o!`, 195 -> 108, casim confirms
+  all 87), --merge of the two-part catalyst (8 = single run). Not exercised: the phase check (catalyst period not
+  dividing the ship period); ships with p > 1024 or > 150 cells are not detected (their shifts are kept).
+  Generator: checkbox "Keep every position of an escaped-spaceship catch" (`keepShipShifts`, writes/imports
+  `keep-ship-shifts yes`); jsdom: import/export/toggle work, all 21 tests/*.in export identically to the old page.

@@ -87,7 +87,7 @@ const LIB = [
 ];
 const KEYWORDS = new Set(['sort-by', 'rule', 'include', 'cat', 'max-gen', 'num-catalyst', 'num-transparent', 'group-max', 'group-min', 'group-lines', 'group-zone', 'stable-interval', 'pat', 'search-area',
   'exclude-area', 'start-gen', 'last-gen', 'output', 'full-report', 'filter', 'andfilter', 'orfilter', 'match', 'fit-in-width-height',
-  'max-category-size', 'symmetry', 'also-required', 'stop-after-cats-destroyed', 'max-junk', 'keep-duplicates', 'keep-interacting',
+  'max-category-size', 'symmetry', 'also-required', 'stop-after-cats-destroyed', 'max-junk', 'keep-duplicates', 'keep-ship-shifts', 'keep-interacting',
   'output-gap', 'bait', 'threads', 'max-time', 'max-results', 'output-list', 'verbose', 'part', 'unique-output', 'lightcone',
   'lightcone-tight', 'resume-from', 'contact-filter', 'unique-recovery', 'find-oscillators', 'split-level', 'spaceship-cutoff', 'torus', 'fixed-cat', 'catalyst-zone',
   'no-catalyst-zone', 'keep-empty', 'torus-edge', 'layout', 'legend']);
@@ -101,7 +101,7 @@ function defaultState() {
     maxGen: '', numCat: '', stable: '', areas: [],
     startGen: '', lastGen: '', numTransparent: '', stopAfter: '', maxCatSize: '', fitW: '', fitH: '', alsoRle: '', alsoX: '0', alsoY: '0',
     output: '', outputList: '', fullReport: '', threads: '', maxTime: '', maxResults: '', part: '', outputGap: '',
-    includes: [], keepDup: false, keepInteract: false, verbose: false, splitGap: '6', splitMerge: false,
+    includes: [], keepDup: false, keepShipShifts: false, keepInteract: false, verbose: false, splitGap: '6', splitMerge: false,
     torus: '64', spaceshipCutoff: '', torusEdge: 'flag', contactFilter: false, uniqueRecovery: false, findOsc: false, lightconeOff: false,
     uniqueOutput: '', resumeFrom: '', splitLevel: '', fixed: [], extra: '', groupSet: {}
   };
@@ -371,6 +371,7 @@ function build(S, forSetup) {
   if (S.findOsc) L.push('find-oscillators yes');
   if (S.lightconeOff) L.push('lightcone no');
   if (S.keepDup) L.push('keep-duplicates yes');
+  if (S.keepShipShifts) L.push('keep-ship-shifts yes');
   if (S.keepInteract) L.push('keep-interacting yes');
   if (S.verbose) L.push('verbose yes');
   const includes = S.includes.map(tr).filter(Boolean);
@@ -679,6 +680,7 @@ function parseIn(text) {
       case 'full-report': st.fullReport = t.slice(1).join(' '); break;
       case 'include': st.includes.push(t.slice(1).join(' ')); break;
       case 'keep-duplicates': st.keepDup = yes(t[1]); break;
+      case 'keep-ship-shifts': st.keepShipShifts = yes(t[1]); break;
       case 'keep-interacting': st.keepInteract = yes(t[1]); break;
       case 'verbose': st.verbose = yes(t[1]); break;
       case 'contact-filter': st.contactFilter = yes(t[1]); break;

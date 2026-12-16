@@ -116,6 +116,7 @@ public:
   // catalysts has at the same place and generation (and keeps as long).
   bool trivialGoals = false;
   bool keepDuplicates;
+  bool keepShipShifts = false; // keep solutions that differ only in where an escaped ship is caught
   bool keepInteracting = false; // keep solutions whose catalysts interact with each other
   int outputGap;
   unsigned numThreads = 0;   // 0 = one per hardware thread (default)
@@ -710,7 +711,7 @@ static const char *const kKeywords[] = {
     "rule", "include", "cat", "max-gen", "num-catalyst", "num-transparent", "group-max", "group-min", "group-lines", "group-zone", "stable-interval",
     "pat", "search-area", "exclude-area", "start-gen", "last-gen", "output", "full-report",
     "filter", "andfilter", "orfilter", "match", "fit-in-width-height", "max-category-size",
-    "symmetry", "also-required", "stop-after-cats-destroyed", "max-junk", "goal-survive", "trivial-goals", "keep-duplicates",
+    "symmetry", "also-required", "stop-after-cats-destroyed", "max-junk", "goal-survive", "trivial-goals", "keep-duplicates", "keep-ship-shifts",
     "keep-interacting", "output-gap", "bait", "threads", "max-time", "max-results", "output-list",
     "verbose", "part", "unique-output", "lightcone", "lightcone-tight", "resume-from", "contact-filter", "split-level",
     "unique-recovery", "find-oscillators",
@@ -1617,6 +1618,10 @@ void ReadParams(const std::string& fname, std::vector<CatalystInput> &catalysts,
       std::string v = elems[1];
       params.keepDuplicates = !(v == "no" || v == "false" || v == "0" || v == "off");
     }
+    if (elems[0] == "keep-ship-shifts") {
+      std::string v = elems[1];
+      params.keepShipShifts = !(v == "no" || v == "false" || v == "0" || v == "off");
+    }
     if (elems[0] == outGap) {
       params.outputGap = std::max(0, atoi(elems[1].c_str()));
     }
@@ -2246,6 +2251,8 @@ struct SolutionInfo {
   unsigned catCount = 0;   // catalysts in it (fixed ones included)
   bool edge = false;       // it works only because the reaction wraps around the torus
   int ox = 0, oy = 0;      // drawing origin: the torus is cut open around (ox, oy) (see PlaneDiffGen)
+  bool hasKey = false;     // duplicate removal compares `key` instead of the starting state
+  LifeState key;           // (escaped-ship catches moved back along the ship's path, see ShipShiftKey)
 };
 
 class SearchResult {
@@ -2543,6 +2550,39 @@ public:
   std::vector<DedupSym> dedupTransforms{{Identity, 0, 0}};
   std::unordered_map<uint64_t, std::vector<LifeState>> seenInits;
   unsigned duplicatesDropped = 0;
+  // Moving starting pattern: step_p(shipPat) == shipPat moved by (shipDx, shipDy).
+  // Solutions that differ only by every catalyst sitting k displacements further
+  // along the path are the same reaction k*p generations later (see Canonical).
+  int shipP = 0, shipDx = 0, shipDy = 0;
+  LifeState shipPat;
+  unsigned shipMaxGen = 0;
+
+  // `init` run while it is still the exact union of the pattern run alone and the
+  // catalysts run alone; taken at the last multiple of shipP before they first
+  // interact (k*shipP) and moved back by k displacements. Two starting states
+  // with the same canonical state evolve identically up to a shift in time and
+  // space. Without a moving pattern: `init` itself.
+  LifeState Canonical(const LifeState &init) const {
+    if (shipP == 0)
+      return init;
+    LifeState x = init, s = shipPat, c = init & ~shipPat, best = init;
+    int k = 0;
+    for (unsigned g = 1; g <= shipMaxGen; g++) {
+      x.Step(); s.Step(); c.Step();
+      if (!(x == (s | c)))
+        break;
+      if (g % shipP == 0) {
+        best = x;
+        k = g / shipP;
+      }
+    }
+    if (k > 0) {
+      best.Move(-((k * shipDx) % N), -((k * shipDy) % N));
+      best.RecalculateMinMax();
+    }
+    best.gen = 0;
+    return best;
+  }
 
   explicit CategoryContainer(unsigned maxGen) {
     catDelta = 14;
@@ -2573,6 +2613,7 @@ public:
         image.Transform(sym.t);
       if (sym.dx != 0 || sym.dy != 0)
         image.Move(sym.dx, sym.dy);
+      image = Canonical(image);
       auto it = seenInits.find(image.GetHash());
       if (it == seenInits.end())
         continue;
@@ -2590,11 +2631,13 @@ public:
            unsigned genSurvive, const LifeState &goal = LifeState(), const LifeState *knownExtent = nullptr,
            const SolutionInfo &info = SolutionInfo()) {
     if (dedupEnabled) {
-      if (IsDuplicate(init)) {
+      const LifeState &start = info.hasKey ? info.key : init;
+      if (IsDuplicate(start)) {
         duplicatesDropped++;
         return false;
       }
-      seenInits[init.GetHash()].push_back(init);
+      LifeState key = Canonical(start);
+      seenInits[key.GetHash()].push_back(key);
     }
 
     LifeState extent = knownExtent ? *knownExtent : Extent(init, maxgen);
@@ -3785,14 +3828,38 @@ public:
       }
     }
 
+    // Moving pattern (any rule): smallest p with step_p(pattern) == pattern moved
+    // by a nonzero (dx, dy). Catalysts placed k displacements further along the
+    // path then give the same reaction k*p generations later.
+    int shipP = 0, shipDx = 0, shipDy = 0;
+    LifeState fullPat;
+    fullPat.JoinWSymChain(pat, params.symmetryChain);
+    if (enable && !fullPat.IsEmpty() && !ShipMotion(fullPat, (int)std::min(params.maxGen, 1024u), shipP, shipDx, shipDy))
+      shipP = shipDx = shipDy = 0;
+
     for (CategoryContainer *c : {categoryContainer, fullCategoryContainer}) {
       c->dedupEnabled = enable;
       c->dedupTransforms = syms;
+      c->shipP = shipP;
+      c->shipDx = shipDx;
+      c->shipDy = shipDy;
+      c->shipPat = fullPat;
+      c->shipMaxGen = c->maxgen;
     }
-    if (enable)
+    if (enable) {
       std::cout << "Duplicate removal: on (pattern has " << syms.size()
-                << " symmetr" << (syms.size() == 1 ? "y" : "ies")
-                << " incl. identity; add \"keep-duplicates yes\" to disable)" << std::endl;
+                << " symmetr" << (syms.size() == 1 ? "y" : "ies") << " incl. identity";
+      if (shipP)
+        std::cout << "; moves (" << shipDx << "," << shipDy << ") every " << shipP
+                  << " gens, so the same catalysts further along its path count once";
+      std::cout << "; add \"keep-duplicates yes\" to disable)" << std::endl;
+      if (params.keepShipShifts)
+        std::cout << "Escaped spaceships: catches further along a ship's path are kept (keep-ship-shifts yes)" << std::endl;
+      else if (!params.symmetryChain.empty())
+        std::cout << "Escaped spaceships: catches further along a ship's path are not merged in symmetric searches" << std::endl;
+      else
+        std::cout << "Escaped spaceships: a catch further along a ship's path counts once (\"keep-ship-shifts yes\" keeps them)" << std::endl;
+    }
   }
 
 
@@ -3806,6 +3873,28 @@ public:
       if (!params.keepInteracting)
         return;
     }
+
+    // Duplicate-removal key (escaped-ship catches moved back along the path)
+    // (computed once, when first needed: not for solutions the filters reject)
+    SolutionInfo dedupKey;
+    bool keyDone = false;
+    auto needKey = [&]() {
+      if (keyDone) return;
+      keyDone = true;
+      if (!params.keepDuplicates && !params.keepShipShifts && params.symmetryChain.empty()) {
+        LifeState fullPat;
+        fullPat.JoinWSymChain(pat, params.symmetryChain);
+        std::vector<LifeState> units;
+        for (unsigned j = 0; j < conf.count; j++) {
+          LifeState u = catalysts[conf.curs[j]].state;
+          u.Move(conf.curx[j], conf.cury[j]);
+          u.RecalculateMinMax();
+          units.push_back(u);
+        }
+        dedupKey.key = ShipShiftKey(units, conf.startingCatalysts, fullPat, ShipShiftEnd());
+        dedupKey.hasKey = true;
+      }
+    };
 
     // if reportAll - ignore filters and update fullReport
     if (reportAll) {
@@ -3821,8 +3910,12 @@ public:
       steppedCatalysts.Step(successtime - params.stableInterval + 2);
 
       std::lock_guard<std::mutex> lk(mtx);
+      needKey();
+      SolutionInfo keyInfo;
+      keyInfo.hasKey = dedupKey.hasKey;
+      keyInfo.key = dedupKey.key;
       if (fullCategoryContainer->Add(init, afterCatalyst, steppedCatalysts, conf,
-                                     successtime - params.stableInterval + 2, 0))
+                                     successtime - params.stableInterval + 2, 0, LifeState(), nullptr, keyInfo))
         fullfound++;
     }
 
@@ -3900,6 +3993,9 @@ public:
     info.edge = edge;
     info.ox = cutX;
     info.oy = cutY;
+    needKey();
+    info.hasKey = dedupKey.hasKey;
+    info.key = dedupKey.key;
     for (unsigned j = 0; j < conf.count; j++) {
       int idx = catalysts[conf.curs[j]].inputIndex;
       if (idx >= 0 && std::find(info.usage.begin(), info.usage.end(), idx) == info.usage.end())
@@ -4037,6 +4133,190 @@ public:
     return a;
   }
 
+  // Smallest p <= pmax with obj stepped p gens == obj moved by a nonzero (dx, dy).
+  static bool ShipMotion(const LifeState &obj, int pmax, int &p, int &dx, int &dy) {
+    const unsigned pop = obj.GetPop();
+    if (pop == 0)
+      return false;
+    int rx = 0, ry = 0; // any live cell of obj
+    for (int x = 0; x < N; x++)
+      if (obj.state[x]) { rx = x; ry = RowCtz(obj.state[x]); break; }
+    LifeState cur = obj;
+    for (int g = 1; g <= pmax; g++) {
+      cur.Step();
+      unsigned cp = cur.GetPop();
+      if (cp == 0 || cp > 4 * pop + 16)
+        return false;
+      if (cp != pop)
+        continue;
+      // obj moved by (mx, my) == cur puts (rx, ry) on some live cell of cur: try each
+      // (a plain "first cell" is not translation-consistent across the torus wrap)
+      for (int x = 0; x < N; x++)
+        for (row_t r = cur.state[x]; r; r &= r - 1) {
+          int y = RowCtz(r);
+          int mx = ((x - rx) % N + N + N / 2) % N - N / 2;
+          int my = ((y - ry) % N + N + N / 2) % N - N / 2;
+          LifeState moved = obj;
+          moved.Move(mx, my);
+          if (moved == cur) {
+            if (mx == 0 && my == 0)
+              return false; // periodic in place
+            p = g; dx = mx; dy = my;
+            return true;
+          }
+        }
+    }
+    return false;
+  }
+
+  // Last generation the escaped-ship equivalence is checked up to: everything a result is judged on.
+  unsigned ShipShiftEnd() const {
+    return std::max(categoryContainer->maxgen, hasFilter ? validateEnd : 0u);
+  }
+
+  // Duplicate-removal key for the solution `cats` (catalysts at gen 0) + `patFull`.
+  // A group of catalysts that first meets an escaped spaceship can sit k ship
+  // displacements further along its path: the same catch, k*p gens later. The key
+  // moves each such group back one displacement (dx, dy) at a time, as long as
+  // every step is exact: with the ship S at gen s (the gen before the first catch),
+  //  - until s the group is untouched (run = run without the group | group alone);
+  //  - from s to tEnd the run is exactly (rest without S, run alone) | (S + group, run alone);
+  //  - the moved version runs exactly as that with the S + group part p gens earlier
+  //    and moved by -(dx, dy) (same group phase at s-p and s), and its rest reaches the
+  //    same state at s.
+  // Equal keys therefore mean: the same reaction, except that independent catches of
+  // escaped ships happen later along their paths. Catalysts are split into connected
+  // pieces; pieces caught together are grouped by the check itself.
+  // `units`: the placed catalysts (each moves as a whole, also a catalyst made of
+  // separate parts); cells of `cats` not covered by them are split into connected pieces.
+  LifeState ShipShiftKey(const std::vector<LifeState> &units, const LifeState &cats, const LifeState &patFull,
+                         unsigned tEnd) const {
+    LifeState P0 = patFull & ~cats;
+    std::vector<LifeState> pieces;
+    LifeState covered;
+    for (const LifeState &u : units)
+      if (!u.IsEmpty() && (u & covered).IsEmpty() && (u & ~cats).IsEmpty()) {
+        pieces.push_back(u);
+        covered |= u;
+      }
+    LifeState left = cats & ~covered;
+    while (!left.IsEmpty() && pieces.size() < 64) {
+      std::pair<int, int> c = left.FirstOn();
+      LifeState comp;
+      comp.Set(c.first, c.second);
+      while (true) {
+        LifeState g = comp.ZOI() & left;
+        if (g == comp) break;
+        comp = g;
+      }
+      left &= ~comp;
+      pieces.push_back(comp);
+    }
+    if (!left.IsEmpty() || pieces.empty())
+      return P0 | cats;
+
+    auto hist = [](const LifeState &x, unsigned n) {
+      std::vector<LifeState> h(n + 1);
+      h[0] = x;
+      for (unsigned i = 1; i <= n; i++) { h[i] = h[i - 1]; h[i].Step(); }
+      return h;
+    };
+    auto moved = [](LifeState x, int dx, int dy) { x.Move(dx, dy); x.RecalculateMinMax(); return x; };
+    const unsigned np = pieces.size();
+    const int pmax = (int)std::min(tEnd, 1024u);
+    std::vector<bool> done(np, false);
+
+    for (unsigned j = 0; j < np; j++) {
+      for (int steps = 0; steps < 4096 && !done[j]; steps++) {
+        LifeState X = P0;
+        for (const LifeState &pc : pieces) X |= pc;
+        std::vector<LifeState> Xh = hist(X, tEnd);
+        std::vector<std::vector<LifeState>> Ch(np);
+        LifeState allAlone;
+        for (unsigned i = 0; i < np; i++) Ch[i] = hist(pieces[i], tEnd);
+
+        // first contact of piece j
+        unsigned cj = 0;
+        for (unsigned g = 0; g <= tEnd && !cj; g++)
+          if (!((Xh[g] & Ch[j][g].ZOI()) == Ch[j][g])) cj = g;
+        if (cj == 0) { done[j] = true; break; }
+        const unsigned s = cj - 1;
+
+        // the thing that hits it: a small spaceship
+        LifeState aloneS;
+        for (unsigned i = 0; i < np; i++) aloneS |= Ch[i][s];
+        LifeState active = Xh[s] & ~aloneS;
+        LifeState comp = active & Dilate(Ch[j][s], 3);
+        if (comp.IsEmpty()) { done[j] = true; break; }
+        bool small = true;
+        while (true) {
+          LifeState g = Dilate(comp, 2) & active;
+          if (g == comp) break;
+          comp = g;
+          if (comp.GetPop() > 150) { small = false; break; }
+        }
+        int p = 0, dx = 0, dy = 0;
+        if (!small || !ShipMotion(comp, pmax, p, dx, dy) || (int)s < p) { done[j] = true; break; }
+
+        // group: pieces caught by the ship's sub-reaction (grown from mismatches)
+        std::vector<bool> inG(np, false);
+        inG[j] = true;
+        bool ok = false;
+        std::vector<LifeState> Wh, Gh, R, sub;
+        for (unsigned tries = 0; tries <= np; tries++) {
+          LifeState W = P0, G;
+          for (unsigned i = 0; i < np; i++) (inG[i] ? G : W) |= pieces[i];
+          Wh = hist(W, tEnd);
+          Gh = hist(G, tEnd);
+          bool pre = true;
+          for (unsigned g = 0; g <= s && pre; g++) pre = Xh[g] == (Wh[g] | Gh[g]);
+          if (!pre) break;
+          R = hist(Wh[s] & ~comp, tEnd - s);
+          sub = hist(comp | Gh[s], tEnd - s + p);
+          unsigned bad = 0;
+          for (unsigned g = s; g <= tEnd && !bad; g++)
+            if (!(Xh[g] == (R[g - s] | sub[g - s]))) bad = g;
+          if (!bad) { ok = true; break; }
+          LifeState mis = Xh[bad] ^ (R[bad - s] | sub[bad - s]);
+          bool grew = false;
+          for (unsigned i = 0; i < np; i++)
+            if (!inG[i] && !(Ch[i][bad].ZOI() & mis).IsEmpty()) { inG[i] = true; grew = true; }
+          if (!grew) break;
+        }
+        if (!ok) { done[j] = true; break; }
+
+        // the same group one ship step earlier
+        const unsigned s0 = s - p;
+        LifeState compB = moved(comp, -dx, -dy);
+        bool ok2 = Gh[s0] == Gh[s] && (Wh[s0] & compB) == compB;
+        std::vector<LifeState> Y(pieces);
+        LifeState Y0 = P0;
+        for (unsigned i = 0; i < np; i++) {
+          if (inG[i]) Y[i] = moved(pieces[i], -dx, -dy);
+          Y0 |= Y[i];
+        }
+        if (ok2) {
+          std::vector<LifeState> Rb = hist(Wh[s0] & ~compB, p);
+          ok2 = Rb[p] == R[0];
+          std::vector<LifeState> Yh = hist(Y0, tEnd);
+          for (unsigned g = 0; g <= s0 && ok2; g++)
+            ok2 = Yh[g] == (Wh[g] | moved(Gh[g], -dx, -dy));
+          for (unsigned g = s0; g <= tEnd && ok2; g++)
+            ok2 = Yh[g] == ((g < s ? Rb[g - s0] : R[g - s]) | moved(sub[g - s0], -dx, -dy));
+        }
+        if (!ok2) {
+          for (unsigned i = 0; i < np; i++) if (inG[i]) done[i] = true;
+          break;
+        }
+        pieces = Y; // accepted: try one more step back
+      }
+    }
+    LifeState key = P0;
+    for (const LifeState &pc : pieces) key |= pc;
+    key.gen = 0;
+    return key;
+  }
+
   // Cells of `active` (the non-catalyst cells) that belong to spaceships more
   // than `cutoff` cells away from all other active cells, provided something
   // other than those spaceships is left (the reaction or its debris).
@@ -4149,6 +4429,18 @@ public:
           info.desc += "\t" + f[k];
         const unsigned firstGen = atoi(f[0].c_str());
         LifeState init = info.cats | patSym;
+        if (!params.keepDuplicates && !params.keepShipShifts && params.symmetryChain.empty()) {
+          // the catalysts as placed, from the description ("as <rle> top-left (x,y)")
+          std::vector<LifeState> units;
+          for (size_t at = info.desc.find(" as "); at != std::string::npos; at = info.desc.find(" as ", at + 4)) {
+            char rle[4096];
+            int ux, uy;
+            if (sscanf(info.desc.c_str() + at, " as %4095s top-left (%d,%d)", rle, &ux, &uy) == 3)
+              units.push_back(LifeState::Parse(rle, ux, uy));
+          }
+          info.key = ShipShiftKey(units, info.cats, patSym, ShipShiftEnd());
+          info.hasKey = true;
+        }
         LifeState after = init, stepped = info.cats;
         after.Step(firstGen);
         stepped.Step(firstGen);

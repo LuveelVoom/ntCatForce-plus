@@ -1,0 +1,12 @@
+# A glider leaving a block, eaten by an eater or a block. Every catch also works 1, 2, ... glider steps further
+# along the path: 72 solutions (keep-duplicates yes / keep-ship-shifts yes), 6 different catches.
+rule B3/S23
+max-gen 60
+num-catalyst 1
+stable-interval 8
+pat 2o$2o$5bo$6bo$4b3o! -10 -10
+spaceship-cutoff off
+output o_ship-escape.rle
+cat 2o$obo$2bo$2b2o! 30 0 0 *
+cat 2o$2o! 30 0 0 .
+cat b2o$o2bo$b2o! 30 0 0 +

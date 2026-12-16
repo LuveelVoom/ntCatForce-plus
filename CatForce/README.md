@@ -137,7 +137,8 @@ denote optional parameters.
 | Line | Parameter | Description |
 |---|---|---|
 | `torus-edge` | `flag` (default), `drop`, `off` | Results that work only because the reaction wraps around the torus: marked (default), dropped, or not checked |
-| `keep-duplicates` | `yes` | Disables duplicate removal |
+| `keep-duplicates` | `yes` | Disables duplicate removal. Duplicates are solutions that are images of each other under a symmetry of the starting pattern (isotropic rules), and, when the starting pattern is a spaceship (or moves as a whole), solutions that are the same reaction later along its path (catalysts shifted by whole displacements); the first one found is kept. Also turns off `keep-ship-shifts` merging |
+| `keep-ship-shifts` | `yes` | Keeps solutions that differ only in where along an escaped spaceship's path its catalysts catch it (see below) |
 | `keep-interacting` | `yes` | Keeps solutions whose catalysts interact with each other (off by default) |
 
 ### Table 2.4: New commands for pruning (speed)
@@ -371,6 +372,14 @@ rebuilds the program with `make` (about 10-20 s), and then starts the search. Se
 **Splitting a search (`--part K/N`)**: N is the *number of parts* the search is split into. The *K-th part* is being searched. If the program is run with `--part 1/N` through `--part N/N`, the split searches are equivalent to the whole search [3]. It's used to spread a search over several machines, or to complete a long search in pieces. Each part of the search writes its own files, named with a `_partKofN` suffix. 
 
 Ctrl-C stops the search and saves everything found so far. A second Ctrl-C quits immediately without saving, but only if it comes at least 2 s after the first; earlier presses are ignored.
+
+**Escaped spaceships**: when a spaceship leaves the reaction and is caught by a catalyst (or a group of catalysts),
+the same catch k ship displacements further along its path is the same solution with that part of the reaction
+k periods later. Such solutions count once (the first found is kept). They are merged only when the catch and the
+rest of the reaction never interact: from the generation before the catch to the end of the checks (max-gen, or the
+last goal generation), the run must equal the rest and the ship with its catalysts run separately, and the moved
+version must run exactly as that with the catch earlier. A catch whose debris or output later meets the rest of the
+reaction is kept at every position. Not applied in searches with `symmetry`. `keep-ship-shifts yes` keeps them all.
 
 **Combining runs (`--merge`)**: every run also writes `<output>.cfdata`, a plain
 text list of its results. These files can be merged:

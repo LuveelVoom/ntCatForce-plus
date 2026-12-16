@@ -7,11 +7,16 @@ BIN=$(cd "$(dirname "$1")" && pwd)/$(basename "$1"); S=$(cd "$(dirname "$0")" &&
 now(){ perl -MTime::HiRes=time -e 'printf "%.3f", time'; }
 if command -v timeout >/dev/null; then TO="timeout 280"; elif command -v gtimeout >/dev/null; then TO="gtimeout 280"; else TO=""; fi
 {
-for f in intb conway baitA quad sym ex_orfilter ex_match ex_phase-changing-blinker ex_p34 layout b2n auto group group2 goal goal-trivial blinker-phase match-oriented match-oriented0; do
+for f in intb conway baitA quad sym ex_orfilter ex_match ex_phase-changing-blinker ex_p34 layout b2n auto group group2 goal goal-trivial blinker-phase match-oriented match-oriented0 ship-dedup ship-escape; do
   d=$OUT/$f; mkdir -p "$d"; cp "$S/$f.in" "$d/"; [ -f "$S/$f.rle" ] && cp "$S/$f.rle" "$d/"; cd "$d"; printf "keep-duplicates yes\noutput-list list.txt\n" >> $f.in
   s=$(now); if [ -n "$TO" ]; then $TO "$BIN" $f.in > log.txt 2>&1; else "$BIN" $f.in --max-time 280 > log.txt 2>&1; fi; e=$(now)
   printf "%-26s %6.1fs %-30s %s\n" $f $(echo "$e - $s" | bc) "$(grep '^results' log.txt | tail -1 | cut -d, -f1)" "$(grep -v '^#' list.txt 2>/dev/null | sed 's/^[0-9]*: //' | sort | md5sum | cut -c1-10)"
 done
+# with duplicate removal on (the loop above turns it off): ship-dedup keeps 2 of 16
+d=$OUT/ship-dedup-on; mkdir -p "$d"; cp "$S/ship-dedup.in" "$d/"; cd "$d"; "$BIN" ship-dedup.in --max-time 60 > log.txt 2>&1
+printf "%-26s %6s  %s\n" ship-dedup-on - "$(grep '^results' log.txt | tail -1 | cut -d, -f1)"
+d=$OUT/ship-escape-on; mkdir -p "$d"; cp "$S/ship-escape.in" "$d/"; cd "$d"; "$BIN" ship-escape.in --max-time 60 > log.txt 2>&1
+printf "%-26s %6s  %s\n" ship-escape-on - "$(grep '^results' log.txt | tail -1 | cut -d, -f1)"
 } | tee "$OUT/summary.txt"
 if diff <(awk '{n = split($4, r, "/"); print $1, r[n], $5}' "$S/base.txt") <(awk '{n = split($4, r, "/"); print $1, r[n], $5}' "$OUT/summary.txt") >/dev/null; then echo "all match tests/base.txt"
 else echo "DIFFERS from tests/base.txt:"; diff <(awk '{n = split($4, r, "/"); print $1, r[n], $5}' "$S/base.txt") <(awk '{n = split($4, r, "/"); print $1, r[n], $5}' "$OUT/summary.txt"); exit 1; fi

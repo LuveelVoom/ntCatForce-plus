@@ -360,7 +360,8 @@ button.seg.on { border-color: var(--accent); background: var(--accent-soft); }
       <div id="resultFields" style="display:contents"></div>
     </div>
     <div class="checks">
-      <label class="check"><input type="checkbox" id="f-keepDup" data-k="keepDup"><span>Keep duplicate results <code>keep-duplicates</code><small>By default, results that are mirror images or rotations of each other are kept once.</small></span></label>
+      <label class="check"><input type="checkbox" id="f-keepDup" data-k="keepDup"><span>Keep duplicate results <code>keep-duplicates</code><small>By default, results that are mirror images or rotations of each other, or the same reaction further along a moving starting pattern's path, are kept once.</small></span></label>
+      <label class="check"><input type="checkbox" id="f-keepShipShifts" data-k="keepShipShifts"><span>Keep every position of an escaped-spaceship catch <code>keep-ship-shifts</code><small>By default, a catch of a spaceship that left the reaction is kept once, not again at each step further along its path (only when the catch never interacts with the rest of the reaction).</small></span></label>
       <label class="check"><input type="checkbox" id="f-keepInteract" data-k="keepInteract"><span>Keep results whose catalysts touch each other <code>keep-interacting</code><small>Off by default: such results are usually two catalysts fused into one object.</small></span></label>
       <label class="check"><input type="checkbox" id="f-findOsc" data-k="findOsc"><span>Also collect oscillators <code>find-oscillators</code><small>Reactions that settle into an oscillator (periods 3-60) holding a catalyst go to <code>&lt;output&gt;_osc.rle</code>. For another period range, write e.g. <code>find-oscillators 3-20</code> in Other lines.</small></span></label>
     </div>

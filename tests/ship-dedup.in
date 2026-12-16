@@ -1,0 +1,10 @@
+# Duplicate removal along a spaceship's path: the B2-a/S12 c/6 diagonal ship meeting a domino
+# or a 3-cell line. 16 placements (keep-duplicates yes) are 2 reactions, each 8 times, 6 gens apart.
+rule B2-a/S12
+max-gen 60
+num-catalyst 1
+stable-interval 8
+pat o$o$bo! 1 1
+output o_ship-dedup.rle
+cat 2o! 100 0 0 .
+cat 3o! 100 0 0 .
