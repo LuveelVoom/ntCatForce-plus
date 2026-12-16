@@ -97,6 +97,7 @@ denote optional parameters.
 | `(and/or)filter` | `genOrRange rle dx dy` | Filter that must be matched for the solution to be accepted (see below) |
 | `match` | `genOrRange rle [oriented]` | Filter that checks whether the pattern occurs anywhere; with `oriented`, only in the orientation written |
 | `max-junk` | `n` | For filters, the maximum non-matching non-catalyst population |
+| `junk-ignore` | `rle [oriented]` | Not counted towards `max-junk`: every isolated copy of this object (no other non-catalyst cell touching it), in any orientation (only as written with `oriented`) and, if it is periodic or a spaceship within 256 generations, in any phase. Repeatable |
 | `stop-after-cats-destroyed` | `n` | Filters are only checked until `n` generations after the first catalyst disappears for good |
 | `goal-survive` | `n` or `auto` | Generations a range or `match` goal must survive on its own after it is found (see below) |
 | `trivial-goals` | `yes` | Also accept range and `match` goals that the reaction without catalysts has at the same place and generation |

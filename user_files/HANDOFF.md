@@ -422,3 +422,42 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
   the 64 merges verified in casim; no two of the 9 related (no missed merges). Suite matches (ship-osc-on 9).
   Earlier tests unchanged (e1 6, h1 218, n1 8, h1G 108, e1P 8, e1T 6, m1 4; whole-pattern g/s/m/n2 6/6/4/8).
   Not handled: glide-symmetric ships (mirror image = another phase), mirrors in non-isotropic MAP rules.
+
+- 2026-12-15, generator: fixed catalysts made usable without hand-computed coordinates (on request).
+  1. Starting pattern split has a "Fixed catalyst" role, plus a button that sets every still life/oscillator to
+     Fixed catalyst (or Bait). Paste the whole partial. Fixed objects are not clustered or centred on: each one goes
+     with the nearest search group by bounding-box gap (build.py patch of makeSetups, `setup.fixed`). They are stored
+     with `fromPaste`; re-applying the split replaces only those (hand-added ones stay). Max-active comes from the cat line
+     of the same shape in any orientation (`fixedMaxActive`), else 20.
+  2. Section 3 has chips "Place one on the map" (one per cat line): click the map to put the catalyst's centre there
+     (ghost preview, Esc cancels). On the map, dragging a fixed catalyst (its cells, or 1 cell around) moves it.
+     Shift-drag or a drag on empty cells still adds rectangles.
+  3. Fixed rows: thumbnail, x/y, nudge arrows, Rotate (90° clockwise about its centre), Flip ↔/↕, max-active,
+     and a fold-out with the RLE and a "Catalyst options" field (`opts`). `fixed-cat` lines with options now import
+     into the row (they used to go to Extra lines). Rotate/flip are disabled when options are set, because cell options
+     count from the top-left. A layout export draws fixed cats only when none has options (otherwise they are written as #C lines).
+  jsdom (scratchpad harness, not saved): all 22 tests/*.in export identically to the previous page, except ship-osc.in, whose
+  `fixed-cat ... period 24` line now comes from the fixed list instead of "# extra lines" (same line). Scenario test passed: paste
+  partial (R-pentomino + block + eater + far boat) -> fixed offsets equal the pasted ones; place, drag, empty-drag area,
+  nudge, 4 rotations = identity, flip, options round trip through import and layout. Both generated files pass `CatForce --check`.
+  Not checked: real-browser look and pointer feel (no browser here), symmetric searches (only the original copy is draggable;
+  the map draws the symmetric copies), torus 128 drag near the edge.
+
+- 2026-12-15, `junk-ignore <rle> [oriented]` (repeatable; README table next to max-junk). `SetupJunkIgnore` builds LifeTargets
+  (wanted + 1-cell dead ring) for every phase (OwnPeriod up to translation, cap 256; else only as written) x D8 (C1 with
+  `oriented`), deduplicated by shape. `StripIgnoredJunk` removes every isolated occurrence from the junk LifeState right before
+  the max-junk comparison in ValidateFilters (only when a goal matched and max-junk is set). Warns when max-junk is not set.
+  Only max-junk is affected (sort-by junk still counts all non-catalyst cells). Search itself unchanged; can only add results.
+  Checked single-threaded (keep-duplicates): ex_match, max-junk 10: 2 -> 4 with block/blinker/beehive/boat/glider/tub ignored;
+  casim recount: both gained results have junk 20 = 2 blocks + 2 beehives at the goal gen 98. Results nest (max-junk ⊆ with
+  ignore ⊆ no max-junk). B3/S23-a5 (user_files/search_fixed.txt, 1 cat, `match 30-99 3o! oriented`, trivial-goals yes): max-junk 0
+  drops exactly the 2 solutions whose stray blinkers are out of phase; temporary debug print showed the strip removing both
+  blinker phases (7 -> 4, 10 -> 4). The remaining 4 cells are a pre-existing quirk (below), so those 2 stay rejected.
+  Test `tests/junk-ignore.in` (4) added to suite.sh and base.txt; suite matches.
+  Pre-existing quirks found (not changed): (1) match goals remove only the goal copies of the first orientation found from junk;
+  copies in other orientations count as junk (ex_match result 4: 18 extra cells). (2) junk is masked by the catalysts' solo
+  evolution, so an oscillating catalyst back in another phase counts its off-phase cells as junk (a5 blinker catalyst: 4 cells).
+  Generator: goal type "appears anywhere, only as drawn" (type 'matcho', writes `match ... oriented`, import reads it), tip for
+  MAP rules; "Not counted as extra cells" textarea (one `rle [oriented]` per line) with Life debris chips, errors per bad line,
+  warning without max-junk. jsdom: round trips of junk-ignore.in, match-oriented.in, ex_match.in; other tests/*.in unchanged.
+  Not tested: torus 128, symmetric searches with junk-ignore, ships as ignored junk (phase code is shared with goal-survive's OwnPeriod).

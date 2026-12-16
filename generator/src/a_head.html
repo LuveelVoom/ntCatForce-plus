@@ -121,6 +121,14 @@ details.more > .body { display: flex; flex-direction: column; gap: 12px; }
 .cat-top .spacer { flex: 1 1 auto; }
 .cat-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .cat-fields { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: flex-end; }
+.fixedrow { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.fixedrow canvas { width: 64px; height: 64px; display: block; background: var(--sunk); border: 1px solid var(--line); border-radius: 5px; }
+.fixed-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.fixed-fields { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: flex-end; }
+.fixed-fields .fld { flex: 0 1 90px; }
+.fixed-fields .fld.grow { flex: 1 1 260px; }
+.nudge { display: flex; gap: 2px; }
+#fixedPlace { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .cat-fields .fld { flex: 1 1 180px; }
 .cat-fields .fld.narrow { flex: 0 1 150px; }
 .cat-note { font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -306,8 +314,10 @@ button.seg.on { border-color: var(--accent); background: var(--accent-soft); }
     <div id="cats" class="list"></div>
     <div id="groupLimits"></div>
     <div>
-      <h3 style="margin-bottom:4px">Already placed <span class="opt"><code>fixed-cat</code>: catalysts kept from an earlier result. They must recover like the others, and the search adds "Catalysts per result" more.</span></h3>
+      <h3 style="margin-bottom:4px">Already placed <span class="opt"><code>fixed-cat</code>: catalysts kept from an earlier result or partial. They must recover like the others, and the search adds "Catalysts per result" more.</span></h3>
+      <p class="hint" style="margin:0">Three ways in: paste the partial as the starting pattern and set its catalysts to "Fixed catalyst"; place a catalyst line on the map below; or paste a result. On the map, drag a fixed catalyst to move it.</p>
     </div>
+    <div id="fixedPlace"></div>
     <div id="fixed" class="list"></div>
     <div class="btnrow"><button id="addFixed" class="small">Add a fixed catalyst</button></div>
     <label class="fld"><span class="lbl">Or take them from a result</span>
@@ -357,6 +367,10 @@ button.seg.on { border-color: var(--accent); background: var(--accent-soft); }
       <label class="fld"><span class="lbl">Allow extra cells <code>max-junk</code></span>
         <input type="text" id="f-maxJunk" data-k="maxJunk" inputmode="numeric" placeholder="any number">
         <small>Other live cells (not catalysts) allowed while a goal matches. 0 = clean output only.</small></label>
+      <label class="fld grow"><span class="lbl">Not counted as extra cells <code>junk-ignore</code></span>
+        <textarea id="f-junkIgnore" data-k="junkIgnore" rows="2" spellcheck="false" placeholder="3o!&#10;bo$2bo$3o! oriented"></textarea>
+        <span class="chips"><button class="chip" data-junk="2o$2o!">Block</button><button class="chip" data-junk="3o!">Blinker</button><button class="chip" data-junk="b2o$o2bo$b2o!">Beehive</button><button class="chip" data-junk="2o$obo$bo!">Boat</button><button class="chip" data-junk="bo$obo$bo!">Tub</button><button class="chip" data-junk="bo$2bo$3o!">Glider</button></span>
+        <small>One RLE per line; each isolated copy is left out of the count, in any orientation (add <code>oriented</code> for only as written) and in any phase. Check that these objects behave the same way in your rule.</small></label>
       <div id="resultFields" style="display:contents"></div>
     </div>
     <div class="checks">
@@ -406,7 +420,7 @@ button.seg.on { border-color: var(--accent); background: var(--accent-soft); }
   <section class="panel">
     <h2>Map <span class="opt" id="mapSize">64 × 64 torus</span></h2>
     <canvas id="map" width="384" height="384" role="img" aria-label="Map of the starting pattern and the area where catalysts may be placed"></canvas>
-    <div id="mapXY" class="map-xy">Axes cross at (0, 0). x grows right, y grows down.</div>
+    <div id="mapXY" class="map-xy">Axes cross at (0, 0). x grows right, y grows down. Drag a fixed catalyst to move it.</div>
     <div class="legend">
       <span><i style="background:var(--cell)"></i>active pattern</span>
       <span><i style="background:var(--ghost)"></i>symmetric copy</span>

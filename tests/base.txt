@@ -17,6 +17,7 @@ goal-trivial                  0.2s results: 1/3                   7d04e9e8fc
 blinker-phase                 0.1s results: 2/3                   1e771d1cbe
 match-oriented                0.0s results: 1/2                   47c2d42ea6
 match-oriented0               0.0s results: 0/0                   d41d8cd98f
+junk-ignore                   0.0s results: 2/4                   d29f5ebca8
 ship-dedup                    0.0s results: 1/16                  659226906b
 ship-escape                   0.0s results: 25/72                 6a713f226d
 ship-osc                      0.7s results: 35/146                6c9b8de6ce

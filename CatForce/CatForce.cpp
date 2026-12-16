@@ -108,6 +108,7 @@ public:
 
   int stopAfterCatsDestroyed;
   int maxJunk;
+  std::vector<std::pair<std::string, bool>> junkIgnore; // junk-ignore: rle, oriented
   // Range and match goals: the matched cells, evolved on their own, must stay
   // present (with a dead boundary) for this many more generations.
   // -1 = automatic: max(stable-interval, the goal's own period) for a periodic
@@ -712,7 +713,7 @@ static const char *const kKeywords[] = {
     "rule", "include", "cat", "max-gen", "num-catalyst", "num-transparent", "group-max", "group-min", "group-lines", "group-zone", "stable-interval",
     "pat", "search-area", "exclude-area", "start-gen", "last-gen", "output", "full-report",
     "filter", "andfilter", "orfilter", "match", "fit-in-width-height", "max-category-size",
-    "symmetry", "also-required", "stop-after-cats-destroyed", "max-junk", "goal-survive", "trivial-goals", "keep-duplicates", "keep-ship-shifts",
+    "symmetry", "also-required", "stop-after-cats-destroyed", "max-junk", "junk-ignore", "goal-survive", "trivial-goals", "keep-duplicates", "keep-ship-shifts",
     "keep-interacting", "output-gap", "bait", "threads", "max-time", "max-results", "output-list",
     "verbose", "part", "unique-output", "lightcone", "lightcone-tight", "resume-from", "contact-filter", "split-level",
     "unique-recovery", "find-oscillators",
@@ -1477,6 +1478,12 @@ void ReadParams(const std::string& fname, std::vector<CatalystInput> &catalysts,
       if (elems.size() < 2)
         Die("Format: max-junk <n>");
       params.maxJunk = ParseIntOrDie(elems[1], "max-junk", 0);
+    }
+    if (elems[0] == "junk-ignore") {
+      if (elems.size() < 2 || (elems.size() > 2 && (elems[2] != "oriented" || elems.size() > 3)))
+        Die("Format: junk-ignore <rle> [oriented]");
+      CheckRle(elems[1], elems[0]);
+      params.junkIgnore.emplace_back(elems[1], elems.size() > 2);
     }
     if (elems[0] == "goal-survive") {
       if (elems.size() < 2)
@@ -2864,6 +2871,7 @@ public:
   std::vector<unsigned> baitAbsentMin;
   std::vector<CatalystData> catalysts;
   std::vector<LifeTarget> targetFilter;
+  std::vector<LifeTarget> junkIgnoreTargets; // every phase and orientation of the junk-ignore objects
   std::vector<LifeState> catalystCollisionMasks;
   // Latest generation at which placing each catalyst can still lead to a
   // solution (see ComputeLatestPlacementGens), and the latest over all of them.
@@ -3186,6 +3194,8 @@ public:
       targetFilter.push_back(LifeTarget::Parse(params.targetFilter[i].c_str(),
                                                params.filterdx[i], params.filterdy[i]));
 
+    SetupJunkIgnore();
+
     if (!skipMasks)
       LoadMasks();
 
@@ -3196,6 +3206,36 @@ public:
 
     filterMaxGen = FilterMaxGen();
     SetupGoalChecks();
+  }
+
+  // junk-ignore: each object in every phase (if it repeats, up to translation,
+  // within 256 generations; otherwise only as written) and every orientation
+  // (only as written with `oriented`). Duplicate shapes are dropped.
+  void SetupJunkIgnore() {
+    if (!params.junkIgnore.empty() && params.maxJunk == -1)
+      std::cout << "Warning: junk-ignore only affects max-junk, which is not set" << std::endl;
+    std::set<std::string> seen;
+    for (auto &[rle, oriented] : params.junkIgnore) {
+      LifeState s = LifeState::Parse(rle.c_str());
+      const unsigned p = std::max(1u, OwnPeriod(s, 256));
+      for (unsigned ph = 0; ph < p; ph++, s.Step())
+        for (auto sym : SymmetryGroupFromEnum(oriented ? StaticSymmetry::C1 : StaticSymmetry::D8)) {
+          LifeState t = s;
+          t.Transform(sym);
+          int x0, y0, w, h;
+          if (seen.insert(BoundingBoxRle(t, x0, y0, w, h)).second)
+            junkIgnoreTargets.emplace_back(t);
+        }
+    }
+  }
+  // Removes every isolated occurrence (no other junk cell in its 8-neighbourhood)
+  // of a junk-ignore object from `junk`.
+  void StripIgnoredJunk(LifeState &junk) const {
+    for (const LifeTarget &t : junkIgnoreTargets) {
+      LifeState m = junk.Match(t);
+      if (!m.IsEmpty())
+        junk &= ~m.Convolve(t.wanted);
+    }
   }
 
   // Period of `s` evolved on its own, up to translation; 0 if none up to `cap`.
@@ -3685,6 +3725,8 @@ public:
           }
         }
 
+        if (succeeded && params.maxJunk != -1 && !junkIgnoreTargets.empty())
+          StripIgnoredJunk(junk);
         if (succeeded && (params.maxJunk == -1 || junk.GetPop() <= params.maxJunk)) {
           filterPassed[k] = true;
           if (goalCells)
