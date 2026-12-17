@@ -485,3 +485,16 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
   recomputation); block jobs rerun give 166/2 and 0s as before; Life as MAP = B3/S23 counts; non-isotropic MAP keeps
   only `id`; blinker-vs-block = block-vs-blinker (9). Not done: cross-job dedup (`--merge` rebuilds results from the
   input file's own `pat`, so it can't combine jobs with different pats/baits); resuming an interrupted job mid-search.
+
+- 2026-12-16, range/`match` goal window (user report: PDLL-biglist, B2n3/S23-q, missed a D2| block-pair + eater solution
+  whose bait doubles at gen 39). Cause, inherited from every CatForce version: ValidateFilters checked range goals only
+  from `successtime` (all catalysts back for stable-interval = 15 gens, here ~47); the bottom catalysts recover at 33 and
+  die at 55, so the window was 47..56. Fix: new `goal-from contact|success`, default contact: range goals are checked from
+  `checkFrom` = the latest first-miss gen (TargetSet::MatchedBy at multiples of the period) over the configuration's
+  catalysts, capped at successtime. In [checkFrom, successtime) a goal must pass the trivial-goal test even with
+  survive 0 or trivial-goals yes (else the untouched bait at gen 0 would match); baseStates is now also built when
+  trivial-goals yes. From successtime on, nothing changed, so results only get added. `goal-from success` = old rule.
+  Checked (1 thread): reduced PDLL file 0 -> 7 (old rule still 0; = stable-interval 5 run); all 7 re-simulated in casim:
+  each has a bait copy at gen 39/41 that the catalyst-free run lacks. Suite matches (2 threads). New test
+  `tests/goal-early.in` (2/7). Not checked: full PDLL-biglist, filter/andfilter/orfilter ranges in the early window,
+  oscillating catalysts (first miss only checked at multiples of the period), torus 128, the generator (no goal-from field).

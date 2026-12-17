@@ -101,6 +101,7 @@ denote optional parameters.
 | `stop-after-cats-destroyed` | `n` | Filters are only checked until `n` generations after the first catalyst disappears for good |
 | `goal-survive` | `n` or `auto` | Generations a range or `match` goal must survive on its own after it is found (see below) |
 | `trivial-goals` | `yes` | Also accept range and `match` goals that the reaction without catalysts has at the same place and generation |
+| `goal-from` | `contact` (default) or `success` | When range and `match` goals start being checked: once every catalyst has been hit, or (`success`, the original CatForce) only once all catalysts have been back for `stable-interval` gens (see below) |
 | `fit-in-width-height` | `w h` | Only allow solutions where all catalysts fit in a `w` by `h` rectangle |
 | `also-required` | `rle x y` | Require `rle` to be present in every generation; it is added to the starting pattern |
 | `output` | `filename` | Output filename |
@@ -182,7 +183,12 @@ orientation as written (any position), e.g. a spaceship going one way. In a
 non-isotropic MAP rule, `oriented` is usually what you want.
 
 Filters that use a range of generations will only succeed after every
-catalyst has interacted.
+catalyst has interacted: they are checked from the generation by which every
+catalyst has been hit. A match found before the catalysts have been back for
+`stable-interval` generations must also not be trivial (below), even with
+`trivial-goals yes`. `goal-from success` checks them only from that point on, as
+the original CatForce did; that misses short-lived goals, e.g. a goal at gen 39
+when the last catalyst recovers at gen 33 and `stable-interval` is 15.
 
 Range and `match` goals (not single-generation filters) are stricter than in
 the original CatForce, where one matching generation was enough:

@@ -1,0 +1,12 @@
+# PDLL bait (B2n3/S23-q): the bait doubles at gen 39/41, before the catalysts have
+# been back for stable-interval gens. Old rule (goal-from success): 0 results.
+rule B2n3/S23-q
+num-catalyst 1-2
+num-transparent 1
+stop-after-cats-destroyed 1
+symmetry D2|
+pat b3o$o3bo$2ob2o! -2 -2
+match 1-250 b3o$o3bo$2ob2o!
+spaceship-cutoff 6
+cat 2o$2o! 12 -1 -1 .
+cat 2ob2o$bobo$o2bobo$2o2b2o! 10 -3 -2 * locus o! 1 -2

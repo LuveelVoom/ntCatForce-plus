@@ -117,6 +117,10 @@ public:
   // Range and match goals: also accept a match that the reaction without any
   // catalysts has at the same place and generation (and keeps as long).
   bool trivialGoals = false;
+  // Range and match goals: checked from the generation every catalyst has been hit
+  // (false, default) or, as in the original CatForce, only from when all catalysts
+  // have been back for stable-interval generations (true, goal-from success).
+  bool goalFromSuccess = false;
   bool keepDuplicates;
   bool keepShipShifts = false; // keep solutions that differ only in where an escaped ship is caught
   bool keepInteracting = false; // keep solutions whose catalysts interact with each other
@@ -713,7 +717,7 @@ static const char *const kKeywords[] = {
     "rule", "include", "cat", "max-gen", "num-catalyst", "num-transparent", "group-max", "group-min", "group-lines", "group-zone", "stable-interval",
     "pat", "search-area", "exclude-area", "start-gen", "last-gen", "output", "full-report",
     "filter", "andfilter", "orfilter", "match", "fit-in-width-height", "max-category-size",
-    "symmetry", "also-required", "stop-after-cats-destroyed", "max-junk", "junk-ignore", "goal-survive", "trivial-goals", "keep-duplicates", "keep-ship-shifts",
+    "symmetry", "also-required", "stop-after-cats-destroyed", "max-junk", "junk-ignore", "goal-survive", "trivial-goals", "goal-from", "keep-duplicates", "keep-ship-shifts",
     "keep-interacting", "output-gap", "bait", "threads", "max-time", "max-results", "output-list",
     "verbose", "part", "unique-output", "lightcone", "lightcone-tight", "resume-from", "contact-filter", "split-level",
     "unique-recovery", "find-oscillators",
@@ -1495,6 +1499,11 @@ void ReadParams(const std::string& fname, std::vector<CatalystInput> &catalysts,
         Die("Format: trivial-goals yes|no");
       std::string v = elems[1];
       params.trivialGoals = !(v == "no" || v == "false" || v == "0" || v == "off");
+    }
+    if (elems[0] == "goal-from") {
+      if (elems.size() < 2 || (elems[1] != "contact" && elems[1] != "success"))
+        Die("Format: goal-from contact|success");
+      params.goalFromSuccess = elems[1] == "success";
     }
     if (elems[0] == "keep-interacting") {
       std::string v = elems[1];
@@ -3279,7 +3288,8 @@ public:
       maxDis = std::max(maxDis, c.maxDisappear + std::max(1u, c.period));
     validateEnd = filterMaxGen + maxSurvive + (params.stopAfterCatsDestroyed >= 0 ? maxDis : 0) + 1;
     baseStates.clear();
-    if (!targetFilter.empty() && !params.trivialGoals) {
+    // (also needed with trivial-goals yes: goals found before success time must not be trivial)
+    if (!targetFilter.empty() && (!params.trivialGoals || !params.goalFromSuccess)) {
       LifeState w;
       w.JoinWSymChain(pat, params.symmetryChain);
       for (unsigned g = 0; g <= validateEnd; g++) {
@@ -3664,6 +3674,26 @@ public:
       stopTime = destroyed + params.stopAfterCatsDestroyed;
     }
 
+    // Range/match goals are checked from `checkFrom`: the generation by which every
+    // catalyst has been hit (first missing at a check, as for the destruction
+    // time above). Before successtime such a goal must not be trivial, whatever
+    // trivial-goals says, since the untouched pattern itself would match there.
+    unsigned checkFrom = successtime;
+    if (!params.goalFromSuccess && targets && conf.count > 0) {
+      unsigned last = 0;
+      for (unsigned i = 0; i < conf.count && i < targets->size(); i++) {
+        const unsigned p = std::max(1u, catalysts[conf.curs[i]].period);
+        unsigned hit = ~0u;
+        for (unsigned g = 0; g <= endGen; g += p)
+          if (!(*targets)[i].MatchedBy(states[g])) {
+            hit = g;
+            break;
+          }
+        last = std::max(last, hit);
+      }
+      checkFrom = std::min(successtime, last);
+    }
+
     std::vector<bool> filterPassed(params.filterGen.size(), false);
 
     for (unsigned g = 0; g <= std::min(filterMaxGen, stopTime); g++) {
@@ -3677,7 +3707,9 @@ public:
         bool inRange = params.filterGen[k] == -1 &&
                        params.filterGenRange[k].first <= (int)g &&
                        params.filterGenRange[k].second >= (int)g;
-        bool shouldCheck = inSingle || (inRange && g >= successtime);
+        bool shouldCheck = inSingle || (inRange && g >= checkFrom);
+        const bool early = inRange && g < successtime; // only with goal-from contact
+        const bool checkTrivial = !params.trivialGoals || early;
         const unsigned survive = goalSurviveGens[k];
 
         bool succeeded = false;
@@ -3690,9 +3722,9 @@ public:
           succeeded = workspace.Contains(targetFilter[k]);
           junk = workspace & ~targetFilter[k].wanted & ~catalystState;
           foundCells = targetFilter[k].wanted;
-          if (succeeded && inRange && survive > 0)
+          if (succeeded && inRange && (survive > 0 || early))
             succeeded = GoalSurvives(states, nullptr, g, foundCells, survive) &&
-                        (params.trivialGoals || !TrivialGoal(g, foundCells, survive));
+                        (!checkTrivial || !TrivialGoal(g, foundCells, survive));
         }
 
         if (shouldCheck && (params.filterType[k] == MATCHFILTER)) {
@@ -3711,9 +3743,9 @@ public:
                 one.state[x] = col & (~col + 1);
                 one.RecalculateMinMax();
                 LifeState cells = one.Convolve(transformed.wanted) & withoutCatalysts;
-                if (survive == 0 ||
+                if ((survive == 0 && !early) ||
                     (GoalSurvives(states, &catStates, g, cells, survive) &&
-                     (params.trivialGoals || !TrivialGoal(g, cells, survive))))
+                     (!checkTrivial || !TrivialGoal(g, cells, survive))))
                   good |= cells;
               }
             if (good.IsEmpty())
