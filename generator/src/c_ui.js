@@ -861,7 +861,7 @@ function renderBaits() {
 }
 
 // Fixed catalysts: one row each, with a thumbnail and controls to move,
-// rotate and flip it; drag on the map also moves one (see the map handler).
+// rotate and flip it.
 let placing = null;     // a catalyst waiting for a click on the map: {rle, maxActive}
 function renderFixedPlace() {
   if (placing && !S.cats[placing.from]) placing = null;
@@ -1164,23 +1164,14 @@ function mapReadout([x, y]) {
   const k = x + ',' + y, what = [];
   if (patCellsAbs().some(([a, b]) => wrapT(a) === x && wrapT(b) === y)) what.push('active pattern');
   for (const bt of S.baits) { const d = decodeRle(cleanRle(bt.rle).rle), bx = parseInt(bt.x, 10) || 0, by = parseInt(bt.y, 10) || 0; if (d.cells.some(([a, b]) => wrapT(a + bx) === x && wrapT(b + by) === y)) { what.push('bait'); break; } }
-  { const fi = S.fixed.findIndex(f => fixedCells(f).some(([a, b]) => wrapT(a) === x && wrapT(b) === y)); if (fi >= 0) what.push('fixed catalyst ' + (fi + 1) + ' (drag to move)'); }
+  { const fi = S.fixed.findIndex(f => fixedCells(f).some(([a, b]) => wrapT(a) === x && wrapT(b) === y)); if (fi >= 0) what.push('fixed catalyst ' + (fi + 1)); }
   const rects = S.areas.map(r => ({mode: r.mode, v: [r.x, r.y, r.w, r.h].map(t => parseInt(t, 10))})).filter(r => r.v.every(Number.isFinite) && r.v[2] > 0 && r.v[3] > 0);
   const inR = r => x >= r.v[0] && x < r.v[0] + r.v[2] && y >= r.v[1] && y < r.v[1] + r.v[3], inc = rects.filter(r => r.mode !== 'exclude');
   if ((inc.length ? inc.some(inR) : (x >= -30 && x < 30 && y >= -30 && y < 30)) && !rects.some(r => r.mode === 'exclude' && inR(r))) what.push('catalyst centres allowed');
   out.textContent = 'x ' + x + ', y ' + y + (what.length ? ' · ' + what.join(', ') : '');
 }
-// Drag on the map to add a search rectangle (hold Shift to exclude); drag a
-// fixed catalyst to move it; with a catalyst waiting to be placed, click to place it.
-function fixedAt([x, y]) {       // index of the fixed catalyst under (or right next to) a map cell, else -1
-  for (let pass = 0; pass < 2; pass++)
-    for (let i = S.fixed.length - 1; i >= 0; i--) {
-      const cs = fixedCells(S.fixed[i]);
-      if (pass === 0 ? cs.some(([a, b]) => wrapT(a) === x && wrapT(b) === y)
-                     : cs.some(([a, b]) => Math.abs(wrapT(a - x)) <= 1 && Math.abs(wrapT(b - y)) <= 1)) return i;
-    }
-  return -1;
-}
+// Drag on the map to add a search rectangle (hold Shift to exclude); with a
+// catalyst waiting to be placed, click to place it.
 function placeAt(rle, [cx, cy]) {   // top-left that puts the pattern's centre on (cx, cy)
   const d = decodeRle(cleanRle(rle).rle); return [cx - (d.w >> 1), cy - (d.h >> 1)];
 }
@@ -1200,11 +1191,9 @@ function stopPlacing() { if (!placing) return; placing = null; renderFixedPlace(
     if (placing) {
       const [x, y] = placeAt(placing.rle, c);
       S.fixed.push(Object.assign(newFixed(), {rle: placing.rle, x: String(x), y: String(y), maxActive: placing.maxActive}));
-      placing = null; renderFixed(); update(); return;   // stays at the click; fine-tune by dragging
+      placing = null; renderFixed(); update(); return;   // stays at the click; fine-tune with the row's controls
     }
-    const k = e.shiftKey ? -1 : fixedAt(c);
-    st = k >= 0 ? {move: k, a: c, x0: parseInt(S.fixed[k].x, 10) || 0, y0: parseInt(S.fixed[k].y, 10) || 0} : {a: c, ex: e.shiftKey};
-    if (k >= 0) cv.style.cursor = 'grabbing';
+    st = {a: c, ex: e.shiftKey};
     cv.setPointerCapture(e.pointerId);
   });
   cv.addEventListener('pointermove', e => {
@@ -1212,13 +1201,6 @@ function stopPlacing() { if (!placing) return; placing = null; renderFixedPlace(
     if (!st) {
       mapReadout(b);
       if (placing) { drawMap(); const [x, y] = placeAt(placing.rle, b); drawGhost(decodeRle(cleanRle(placing.rle).rle).cells.map(([u, v]) => [u + x, v + y])); }
-      else cv.style.cursor = !e.shiftKey && fixedAt(b) >= 0 ? 'grab' : 'crosshair';
-      return;
-    }
-    if (st.move !== undefined) {
-      const f = S.fixed[st.move], nx = String(st.x0 + b[0] - st.a[0]), ny = String(st.y0 + b[1] - st.a[1]);
-      if (f.x !== nx || f.y !== ny) { f.x = nx; f.y = ny; drawMap(); }
-      $('#mapXY').textContent = 'Fixed catalyst ' + (st.move + 1) + ': top-left x ' + f.x + ', y ' + f.y;
       return;
     }
     drawMap(); const T = TOR(), s = cv.width / T, ctx = cv.getContext('2d');
@@ -1228,7 +1210,6 @@ function stopPlacing() { if (!placing) return; placing = null; renderFixedPlace(
   cv.addEventListener('pointerleave', () => { if (placing && !st) drawMap(); });
   cv.addEventListener('pointerup', e => {
     if (!st) return; const b = cell(e), a = st.a;
-    if (st.move !== undefined) { st = null; cv.style.cursor = 'grab'; renderFixed(); update(); return; }
     S.areas.push({mode: st.ex ? 'exclude' : 'include', x: String(Math.min(a[0], b[0])), y: String(Math.min(a[1], b[1])), w: String(Math.abs(b[0] - a[0]) + 1), h: String(Math.abs(b[1] - a[1]) + 1)});
     st = null; renderAreas(); update();
   });

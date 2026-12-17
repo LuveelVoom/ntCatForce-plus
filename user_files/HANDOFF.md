@@ -430,7 +430,7 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
      with `fromPaste`; re-applying the split replaces only those (hand-added ones stay). Max-active comes from the cat line
      of the same shape in any orientation (`fixedMaxActive`), else 20.
   2. Section 3 has chips "Place one on the map" (one per cat line): click the map to put the catalyst's centre there
-     (ghost preview, Esc cancels). On the map, dragging a fixed catalyst (its cells, or 1 cell around) moves it.
+     (ghost preview, Esc cancels). (Dragging fixed catalysts was removed on 2026-12-16.)
      Shift-drag or a drag on empty cells still adds rectangles.
   3. Fixed rows: thumbnail, x/y, nudge arrows, Rotate (90° clockwise about its centre), Flip ↔/↕, max-active,
      and a fold-out with the RLE and a "Catalyst options" field (`opts`). `fixed-cat` lines with options now import
@@ -461,3 +461,9 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
   MAP rules; "Not counted as extra cells" textarea (one `rle [oriented]` per line) with Life debris chips, errors per bad line,
   warning without max-junk. jsdom: round trips of junk-ignore.in, match-oriented.in, ex_match.in; other tests/*.in unchanged.
   Not tested: torus 128, symmetric searches with junk-ignore, ships as ignored junk (phase code is shared with goal-survive's OwnPeriod).
+
+- 2026-12-16, generator: dragging fixed catalysts on the map removed (user: almost never useful). Removed `fixedAt`, the
+  move branch of the map pointer handlers, the grab cursor and the "drag to move" texts; drag on the map now only adds
+  rectangles (Shift = exclude), and click-to-place still works. Fixed catalysts are moved with the row's x/y and nudge arrows.
+  This supersedes the drag part of 2026-12-15 item 2. Checked: rebuild, `node --check` on the page script, no leftover
+  references. Not checked: in a browser or jsdom (jsdom not installed).
