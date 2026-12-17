@@ -467,3 +467,21 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
   rectangles (Shift = exclude), and click-to-place still works. Fixed catalysts are moved with the row's x/y and nudge arrows.
   This supersedes the drag part of 2026-12-15 item 2. Checked: rebuild, `node --check` on the page script, no leftover
   references. Not checked: in a browser or jsdom (jsdom not installed).
+
+- 2026-12-16, generator: the catalyst warning callout (`.callout.tip`: under-oriented / missing 50+ gens) toned down
+  (muted text, grey border with a dim cyan left bar, bold in normal ink instead of bright cyan). Blank rule, max-gen,
+  stable-interval, num-catalyst and output now write CatForce's defaults (`rule B3/S23`, 250, 15, 2, `results.rle`)
+  into the output box, so a reset shows them. Checked in jsdom (scratchpad install): reset output has those 5 lines.
+  Not re-run: the 13-file import round trip (files without these lines now gain them on export, by design).
+
+- 2026-12-16, new `sweep/cfsweep.py` (+ README, `tests/kat.sh`): runs CatForce over the product of axes
+  (`values`, `range`, `rle-file`, `collide`) filled into a template's `{NAME}` / `{NAME.field}` placeholders.
+  Generalises the one-off `../results/glider-bait-sweep/sweep.py`. Collide: A fixed, B over all phases and rule-symmetry
+  orientations, candidates = offsets where A and B come within 2 cells at the same gen (exact necessary condition, no
+  scan box), dedup by canonical state at gen t-1 under the rule's table symmetries (`dedup shift` = translation only).
+  Rejected/fixed during build: allowing relatively-moving objects to start within 2 cells gave 46 block classes instead
+  of 6 (unreachable "already touching" states), so such pairs must start separated; stationary pairs may touch.
+  Checked: q4i glider vs block/beehive/loaf/boat = same 71 canonical collisions as the old sweep (independent key
+  recomputation); block jobs rerun give 166/2 and 0s as before; Life as MAP = B3/S23 counts; non-isotropic MAP keeps
+  only `id`; blinker-vs-block = block-vs-blinker (9). Not done: cross-job dedup (`--merge` rebuilds results from the
+  input file's own `pat`, so it can't combine jobs with different pats/baits); resuming an interrupted job mid-search.

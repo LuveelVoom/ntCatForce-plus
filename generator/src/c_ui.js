@@ -231,16 +231,16 @@ function build(S, forSetup) {
   const rule = String(S.rule || '').replace(/\s+/g, '');
   const rc = checkRule(rule);
   if (!rc.ok) err('Rule: ' + rc.error);
-  if (rule) L.push('rule ' + rule);
+  L.push('rule ' + (rule || 'B3/S23'));  // blank fields write CatForce's defaults, so the file shows them
   const T = TOR(), H = T / 2;
   if (T !== 64) L.push('torus ' + T);
 
-  num('max-gen', S.maxGen, 1); num('stable-interval', S.stable);
+  num('max-gen', tr(S.maxGen) || '250', 1); num('stable-interval', tr(S.stable) || '15');
   const ncRange = tr(S.numCat).match(/^(\d+)-(\d+)$/);
   if (ncRange) {
     if (+ncRange[1] < 1 || +ncRange[1] > +ncRange[2]) err('Catalysts per result: a range must look like 1-3 (smallest first, at least 1).');
     else L.push('num-catalyst ' + tr(S.numCat));
-  } else num('num-catalyst', S.numCat, 1);
+  } else num('num-catalyst', tr(S.numCat) || '2', 1);
   num('start-gen', S.startGen); num('last-gen', S.lastGen); num('num-transparent', S.numTransparent);
   num('stop-after-cats-destroyed', S.stopAfter); num('max-category-size', S.maxCatSize);
   const g = (v, d) => tr(v) === '' || !isInt(v) ? d : +v;
@@ -348,7 +348,7 @@ function build(S, forSetup) {
   if (!S.goals.length && !S.baits.length) tip('No goal (What counts as a result): every reaction where the catalysts recover is reported, including ones where the pattern just dies.');
 
   // output and running
-  if (tr(S.output)) L.push('', 'output ' + fname(S.output));
+  L.push('', 'output ' + (fname(S.output) || 'results.rle'));
   if (tr(S.outputList)) L.push('output-list ' + fname(S.outputList));
   if (tr(S.fullReport)) L.push('full-report ' + fname(S.fullReport));
   num('threads', S.threads);

@@ -19,6 +19,7 @@ lightcone pruning, contact filter, pause/resume, and an in-browser `.in` file ge
 | `generator/src/` | Generator sources; `python3 generator/src/build.py` rebuilds the page (both copies) |
 | `tests/` | Regression suite (checks a build against recorded results) |
 | `diag/` | Python helpers to decode and simulate RLE results |
+| `sweep/` | `cfsweep.py`: runs CatForce over parameter sets (values, ranges, active-region files, all distinct collisions); see `sweep/README.md` |
 | `user_files/` | Example search files |
 
 ## Quick check
