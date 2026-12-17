@@ -14,3 +14,5 @@ __pycache__/
 # search output written next to the binary
 CatForce/*.rle
 CatForce/*.cfdata
+# local work area (searches and results, ~1.6 GB)
+results/

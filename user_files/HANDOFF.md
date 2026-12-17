@@ -476,7 +476,7 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
 
 - 2026-12-16, new `sweep/cfsweep.py` (+ README, `tests/kat.sh`): runs CatForce over the product of axes
   (`values`, `range`, `rle-file`, `collide`) filled into a template's `{NAME}` / `{NAME.field}` placeholders.
-  Generalises the one-off `../results/glider-bait-sweep/sweep.py`. Collide: A fixed, B over all phases and rule-symmetry
+  Generalises the one-off `results/glider-bait-sweep/sweep.py`. Collide: A fixed, B over all phases and rule-symmetry
   orientations, candidates = offsets where A and B come within 2 cells at the same gen (exact necessary condition, no
   scan box), dedup by canonical state at gen t-1 under the rule's table symmetries (`dedup shift` = translation only).
   Rejected/fixed during build: allowing relatively-moving objects to start within 2 cells gave 46 block classes instead
