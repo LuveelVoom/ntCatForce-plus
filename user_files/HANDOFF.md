@@ -498,3 +498,15 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
   each has a bait copy at gen 39/41 that the catalyst-free run lacks. Suite matches (2 threads). New test
   `tests/goal-early.in` (2/7). Not checked: full PDLL-biglist, filter/andfilter/orfilter ranges in the early window,
   oscillating catalysts (first miss only checked at multiples of the period), torus 128, the generator (no goal-from field).
+
+- 2026-12-17, fixed-cat period (user report: PDLL-biglist, B35y/S23, 0 results). Cause: CatForce builds a fixed-cat as a
+  `cat` line with period 1 unless `period n` is given (no autodetection, no warning), so a fixed blinker never counts as
+  recovered. With `period 2`: 1 cat 0 -> 26, 1-2 cats 0 -> 376 (first result re-simulated in casim: goal at gen 175,
+  absent without catalysts, all catalysts back from gen 50). CatForce left unchanged on purpose (user: a wrong
+  autodetected period couldn't be overridden there). Generator: `fixedAutoPeriod` appends `period p` to an oscillating
+  fixed cat's line unless its options already contain `period`; row label shows "pN, writes period N"; such cats go to
+  `#C` lines in a layout export (a legend can't carry the period); `period n` alone in the options no longer disables
+  Rotate/Flip. jsdom: PDLL file without period -> line gains `period 2`, explicit `period 4` kept, re-import round trip
+  identical; all 24 tests/*.in export identically to the previous page. Not checked in a real browser.
+  Seen, not changed: dedup symmetries (ConfigureDuplicateRemoval) come from pat only, ignoring fixed cats (PDLL: "4
+  symmetries"); unknown whether solution comparison includes the fixed cats (if not, mirror images could be merged).

@@ -313,7 +313,8 @@ function build(S, forSetup) {
     if (!rle || rle === '!') { err(n + ' has no pattern.'); return; }
     if (!isInt(f.x) || !isInt(f.y)) { err(n + ': x and y must be whole numbers.'); return; }
     if (!isInt(f.maxActive) || +f.maxActive < 0) { err(n + ': "may be missing for" must be a whole number.'); return; }
-    L.push('fixed-cat ' + rle + ' ' + tr(f.x) + ' ' + tr(f.y) + ' ' + tr(f.maxActive) + (tr(f.opts) ? ' ' + tr(f.opts) : ''));
+    const ap = fixedAutoPeriod(f);
+    L.push('fixed-cat ' + rle + ' ' + tr(f.x) + ' ' + tr(f.y) + ' ' + tr(f.maxActive) + (tr(f.opts) ? ' ' + tr(f.opts) : '') + (ap ? ' period ' + ap : ''));
     const cls = catInfo(rle).cls;
     if (cls && cls.type !== 'still' && cls.type !== 'osc') warn(n + ' is not stable in this rule (' + cls.label + '), so it can never recover.');
   });
@@ -589,7 +590,7 @@ function layoutFromState() {
     for (const b of S.baits) { const d = decodeRle(cleanRle(b.rle).rle), bx = parseInt(b.x, 10) || 0, by = parseInt(b.y, 10) || 0; for (const [x, y] of d.cells) drawn.push([[x + bx, y + by], 3]); }
     const s0 = S.baits[0]; if (tr(s0.survive) || tr(s0.absent)) legend.push('3=bait:' + tr(s0.survive) + (tr(s0.absent) ? ':' + tr(s0.absent) : ''));
   }
-  const fixedDrawn = sameOpts(S.fixed, f => tr(f.maxActive)) && S.fixed.every(f => !tr(f.opts));   // options can't go in a legend
+  const fixedDrawn = sameOpts(S.fixed, f => tr(f.maxActive)) && S.fixed.every(f => !tr(f.opts) && !fixedAutoPeriod(f));   // options (and periods) can't go in a legend
   if (fixedDrawn) {
     for (const f of S.fixed) { const d = decodeRle(cleanRle(f.rle).rle), fx = parseInt(f.x, 10) || 0, fy = parseInt(f.y, 10) || 0; for (const [x, y] of d.cells) drawn.push([[x + fx, y + fy], 5]); }
     if (tr(S.fixed[0].maxActive) !== '20') legend.push('5=fixed:' + tr(S.fixed[0].maxActive));
@@ -630,6 +631,16 @@ function layoutFromState() {
 const rleShapeKey = rle => { const d = decodeRle(cleanRle(rle).rle); return d.cells.length ? canonKey(d.cells) : ''; };
 function fixedCatLine(rle) { const k = rleShapeKey(rle); return k ? S.cats.findIndex(c => rleShapeKey(c.rle) === k) : -1; }
 function fixedMaxActive(rle) { const j = fixedCatLine(rle); return j >= 0 && tr(S.cats[j].maxActive) ? tr(S.cats[j].maxActive) : '20'; }
+// CatForce treats a fixed-cat as a still life unless it has "period n", so an
+// oscillating one could never count as recovered: write its period unless the
+// options already set one (an explicit period overrides the detected one).
+const hasPeriodOpt = opts => /(^|\s)period(\s|$)/.test(tr(opts));
+function fixedAutoPeriod(f) {
+  const rle = cleanRle(f.rle).rle, cls = rle && rle !== '!' ? catInfo(rle).cls : null;
+  return cls && cls.type === 'osc' && !hasPeriodOpt(f.opts) ? cls.period : 0;
+}
+// options other than "period n" count from the top-left, so turning would move them
+const fixedCellOpts = f => tr(String(f.opts || '').replace(/(^|\s)period\s+\S+/g, ' '));
 function fixedCells(f) { const d = decodeRle(cleanRle(f.rle).rle), fx = parseInt(f.x, 10) || 0, fy = parseInt(f.y, 10) || 0; return d.cells.map(([x, y]) => [x + fx, y + fy]); }
 
 // A result -> fixed catalysts: a line of the output-list file, or one result
@@ -874,13 +885,13 @@ function renderFixedPlace() {
 function renderFixed() {
   renderFixedPlace();
   $('#fixed').innerHTML = S.fixed.map((f, i) => {
-    const d = decodeRle(cleanRle(f.rle).rle), j = fixedCatLine(f.rle), opt = !!tr(f.opts);
+    const d = decodeRle(cleanRle(f.rle).rle), j = fixedCatLine(f.rle), opt = !!fixedCellOpts(f), ap = fixedAutoPeriod(f);
     const tf = opt ? ' disabled title="Its options count from its top-left, so turning it would move them"' : '';
     return `
     <div class="fixedrow" data-i="${i}">
       <canvas width="128" height="128" aria-hidden="true"></canvas>
       <div class="fixed-main">
-        <div class="cat-top"><span class="name">Fixed catalyst ${i + 1}</span><span class="dim">${j >= 0 ? esc(catLabel(S.cats[j], j)) + ' · ' : ''}${d.cells.length ? d.w + '×' + d.h : 'empty'}</span><span class="spacer"></span>
+        <div class="cat-top"><span class="name">Fixed catalyst ${i + 1}</span><span class="dim">${j >= 0 ? esc(catLabel(S.cats[j], j)) + ' · ' : ''}${d.cells.length ? d.w + '×' + d.h : 'empty'}${ap ? ' · p' + ap + ', writes period ' + ap : ''}</span><span class="spacer"></span>
           <button class="small danger" data-act="delFixed" data-i="${i}">Remove</button></div>
         <div class="fixed-fields">
           <label class="fld"><span class="lbl">x</span><input type="text" data-k="fixed.${i}.x" value="${esc(f.x)}" inputmode="numeric"></label>
@@ -893,7 +904,7 @@ function renderFixed() {
           </div>
           <label class="fld"><span class="lbl">May be missing for</span><input type="text" data-k="fixed.${i}.maxActive" value="${esc(f.maxActive)}" inputmode="numeric"></label>
         </div>
-        <details${opt ? ' open' : ''}><summary>Pattern and options</summary>
+        <details${tr(f.opts) ? ' open' : ''}><summary>Pattern and options</summary>
           <div class="fixed-fields">
             <label class="fld grow"><span class="lbl">Pattern (RLE, top-left at x, y)</span><textarea data-k="fixed.${i}.rle" data-rle="1" data-re="fixed" rows="2" spellcheck="false">${esc(f.rle)}</textarea></label>
             <label class="fld grow"><span class="lbl">Catalyst options</span><input type="text" data-k="fixed.${i}.opts" data-re="fixed" value="${esc(f.opts || '')}" spellcheck="false" placeholder="required 2o$2o! 0 0 · period 2 · transparent">
