@@ -185,6 +185,10 @@ non-isotropic MAP rule, `oriented` is usually what you want.
 A range can take a step: `match 20-200/4 <rle>` (or `20-max/4`) checks only
 gens 20, 24, 28, …, i.e. g ≡ 20 (mod 4). The step only limits the generation the
 goal is found at; `goal-survive` still follows it through consecutive generations.
+Ranges can be listed, separated by commas, and the goal may be found in any of
+them: `match 21-200/8,23-200/8 <rle>` (g ≡ 5 or 7 mod 8). In a list, a lone number
+`n` is the range `n-n`, so `39,41` is a range goal, not two single-generation
+filters.
 
 Filters that use a range of generations will only succeed after every
 catalyst has interacted: they are checked from the generation by which every

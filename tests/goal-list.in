@@ -1,0 +1,11 @@
+# goal-early with a list of stepped ranges: 7-250/8 has gen 39, 1-250/4 has gen 41, so all 7 results.
+rule B2n3/S23-q
+num-catalyst 1-2
+num-transparent 1
+stop-after-cats-destroyed 1
+symmetry D2|
+pat b3o$o3bo$2ob2o! -2 -2
+match 7-250/8,1-250/4 b3o$o3bo$2ob2o!
+spaceship-cutoff 6
+cat 2o$2o! 12 -1 -1 .
+cat 2ob2o$bobo$o2bobo$2o2b2o! 10 -3 -2 * locus o! 1 -2

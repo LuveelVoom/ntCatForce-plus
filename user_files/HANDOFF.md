@@ -520,3 +520,11 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
   `/p`, help text says so (and "checked once every catalyst has been hit", stale since goal-from contact).
   Not checked: MAP rules, torus 128, the generator in a real browser. Seen, not changed: `1-` (trailing dash) parses as
   single gen 1.
+
+- 2026-12-18, generation lists: `a-b/p,c-d/q,...` = union (goal may be found in any listed range). `filterGenRange` +
+  `filterGenStep` replaced by `filterGenRanges` (vector of {first, last, step} per filter; empty = single gen). A lone
+  number in a list is the range n-n (range rules: checkFrom, goal-survive, trivial test); a lone number alone is still
+  a single-gen filter. Checked (1 thread): goal-early `39,41`, `39-39,41-41`, `3-250/4,1-250/4` = base 7 (same md5);
+  `41,2-250/2` = the 6 of `41-41`; ex_match `1-10,98` and `6-100/3,5-100/3` keep the U, `6-100/3,7-100/3` don't; bad
+  commas rejected. New tests `goal-list` (2/7), `match-list` (1/2); suite matches. Generator regex/help updated.
+  Not checked: MAP rules, torus 128, the generator in a browser.

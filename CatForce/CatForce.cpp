@@ -86,8 +86,10 @@ public:
   std::vector<int> filterdx;
   std::vector<int> filterdy;
   std::vector<int> filterGen;
-  std::vector<std::pair<int, int>> filterGenRange;
-  std::vector<int> filterGenStep; // range "a-b/p": only gens a, a+p, a+2p, ... (1 = every gen)
+  // range goals: a comma-separated union of "a-b" or "a-b/p" (only gens a, a+p, ...; p = 1
+  // without a step); empty for a single-generation filter
+  struct GenRange { int first, last, step; };
+  std::vector<std::vector<GenRange>> filterGenRanges;
   std::vector<FilterType> filterType;
   // match only: "oriented" = only the orientation as written (any position)
   std::vector<bool> filterOriented;
@@ -1387,30 +1389,40 @@ void ReadParams(const std::string& fname, std::vector<CatalystInput> &catalysts,
       params.filterOriented.push_back(isMatch && elems.size() > 3);
       CheckRle(elems[2], elems[0]);
 
-      std::vector<std::string> stepElems;
-      split(elems[1], '/', stepElems);
-      if (stepElems.empty() || stepElems.size() > 2 || stepElems[0].empty() || elems[1].back() == '/')
-        Die(elems[0] + ": generation \"" + elems[1] + "\" must be like 50, 1-100 or 1-100/4");
-      int step = stepElems.size() == 2 ? ParseIntOrDie(stepElems[1], elems[0] + " generation step", 1) : 1;
-      std::vector<std::string> rangeElems;
-      split(stepElems[0], '-', rangeElems);
-      if (rangeElems.empty() || rangeElems.size() > 2 || rangeElems[0].empty())
-        Die(elems[0] + ": generation \"" + elems[1] + "\" must be like 50, 1-100 or 1-100/4");
-      if (rangeElems.size() == 1 && stepElems.size() == 2)
-        Die(elems[0] + ": a step (\"/" + stepElems[1] + "\") needs a range, like 1-100/4");
-      params.filterGenStep.push_back(step);
-
-      if (rangeElems.size() == 1) {
-        params.filterGen.push_back(ParseIntOrDie(rangeElems[0], elems[0] + " generation", 0));
-        params.filterGenRange.emplace_back(-1, -1);
-      } else {
-        unsigned minGen = ParseIntOrDie(rangeElems[0], elems[0] + " generation range", 0);
+      // "50" (single generation), or a comma-separated list of ranges "1-100", "1-max",
+      // "1-100/4"; a lone number in a list is the range n-n
+      const std::string genFormat = elems[0] + ": generation \"" + elems[1] + "\" must be like 50, 1-100, 1-100/4 or 1-100/8,3-100/8";
+      std::vector<std::string> listElems;
+      split(elems[1], ',', listElems);
+      if (listElems.empty() || elems[1].back() == ',')
+        Die(genFormat);
+      std::vector<SearchParams::GenRange> ranges;
+      int single = -1;
+      for (const std::string &item : listElems) {
+        std::vector<std::string> stepElems;
+        split(item, '/', stepElems);
+        if (stepElems.empty() || stepElems.size() > 2 || stepElems[0].empty() || item.back() == '/')
+          Die(genFormat);
+        int step = stepElems.size() == 2 ? ParseIntOrDie(stepElems[1], elems[0] + " generation step", 1) : 1;
+        std::vector<std::string> rangeElems;
+        split(stepElems[0], '-', rangeElems);
+        if (rangeElems.empty() || rangeElems.size() > 2 || rangeElems[0].empty())
+          Die(genFormat);
+        if (rangeElems.size() == 1 && stepElems.size() == 2)
+          Die(elems[0] + ": a step (\"/" + stepElems[1] + "\") needs a range, like 1-100/4");
+        int minGen = ParseIntOrDie(rangeElems[0], elems[0] + " generation", 0);
+        if (rangeElems.size() == 1 && listElems.size() == 1) {
+          single = minGen;
+          break;
+        }
         // "max" = the last generation (max-gen - 1), filled in after all lines are read
-        unsigned maxGen = rangeElems[1] == "max" ? kFilterMaxGen : ParseIntOrDie(rangeElems[1], elems[0] + " generation range", 0);
-
-        params.filterGen.push_back(-1);
-        params.filterGenRange.emplace_back(minGen, maxGen);
+        int maxGen = rangeElems.size() == 1 ? minGen
+                     : rangeElems[1] == "max" ? (int)kFilterMaxGen
+                     : ParseIntOrDie(rangeElems[1], elems[0] + " generation range", 0);
+        ranges.push_back({minGen, maxGen, step});
       }
+      params.filterGen.push_back(single);
+      params.filterGenRanges.push_back(ranges);
 
       params.targetFilter.push_back(elems[2]);
 
@@ -1657,9 +1669,10 @@ void ReadParams(const std::string& fname, std::vector<CatalystInput> &catalysts,
     params.lastGen = params.maxGen - 1;
   if (params.minCatalysts == 0)
     params.minCatalysts = params.numCatalysts;
-  for (auto &r : params.filterGenRange)
-    if (r.second == (int)kFilterMaxGen)
-      r.second = (int)params.maxGen - 1;
+  for (auto &ranges : params.filterGenRanges)
+    for (auto &r : ranges)
+      if (r.last == (int)kFilterMaxGen)
+        r.last = (int)params.maxGen - 1;
 
   if (params.pat.length() == 0) {
     std::cout << "Did not read any pattern!" << std::endl;
@@ -3361,8 +3374,9 @@ public:
       if (params.filterGen[j] >= 0 && params.filterGen[j] > maxGen)
         maxGen = params.filterGen[j];
 
-      if (params.filterGenRange[j].second >= 0 && params.filterGenRange[j].second > maxGen)
-        maxGen = params.filterGenRange[j].second;
+      for (const auto &r : params.filterGenRanges[j])
+        if (r.last >= 0 && (unsigned)r.last > maxGen)
+          maxGen = r.last;
     }
 
     return maxGen;
@@ -3713,10 +3727,10 @@ public:
           continue; // No need to check it again.
 
         bool inSingle = (int)g == params.filterGen[k];
-        bool inRange = params.filterGen[k] == -1 &&
-                       params.filterGenRange[k].first <= (int)g &&
-                       params.filterGenRange[k].second >= (int)g &&
-                       ((int)g - params.filterGenRange[k].first) % params.filterGenStep[k] == 0;
+        bool inRange = false;
+        for (const auto &r : params.filterGenRanges[k])
+          if (r.first <= (int)g && (int)g <= r.last && ((int)g - r.first) % r.step == 0)
+            inRange = true;
         bool shouldCheck = inSingle || (inRange && g >= checkFrom);
         const bool early = inRange && g < successtime; // only with goal-from contact
         const bool checkTrivial = !params.trivialGoals || early;
