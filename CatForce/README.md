@@ -182,6 +182,10 @@ orientations of the pattern; `match <gen> <rle> oriented` accepts only the
 orientation as written (any position), e.g. a spaceship going one way. In a
 non-isotropic MAP rule, `oriented` is usually what you want.
 
+A range can take a step: `match 20-200/4 <rle>` (or `20-max/4`) checks only
+gens 20, 24, 28, …, i.e. g ≡ 20 (mod 4). The step only limits the generation the
+goal is found at; `goal-survive` still follows it through consecutive generations.
+
 Filters that use a range of generations will only succeed after every
 catalyst has interacted: they are checked from the generation by which every
 catalyst has been hit. A match found before the catalysts have been back for

@@ -22,6 +22,8 @@ ship-dedup                    0.0s results: 1/16                  659226906b
 ship-escape                   0.0s results: 25/72                 6a713f226d
 ship-osc                      0.7s results: 35/146                6c9b8de6ce
 goal-early                   0.1s results: 2/7                   b023c56273
+goal-step                     0.0s results: 1/1                   06139b71a0
+match-step                    0.0s results: 1/2                   47c2d42ea6
 ship-dedup-on                   -  results: 1/2
 ship-escape-on                  -  results: 3/6
 ship-osc-on                     -  results: 6/9

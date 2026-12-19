@@ -87,6 +87,7 @@ public:
   std::vector<int> filterdy;
   std::vector<int> filterGen;
   std::vector<std::pair<int, int>> filterGenRange;
+  std::vector<int> filterGenStep; // range "a-b/p": only gens a, a+p, a+2p, ... (1 = every gen)
   std::vector<FilterType> filterType;
   // match only: "oriented" = only the orientation as written (any position)
   std::vector<bool> filterOriented;
@@ -1380,19 +1381,27 @@ void ReadParams(const std::string& fname, std::vector<CatalystInput> &catalysts,
     if (elems[0] == filter || elems[0] == orfilter || elems[0] == andfilter || elems[0] == matchfilter) {
       const bool isMatch = elems[0] == matchfilter;
       if (elems.size() < (isMatch ? 3u : 5u))
-        Die("Format: " + elems[0] + (isMatch ? " <gen or range> <rle> [oriented]" : " <gen or range> <rle> <dx> <dy>"));
+        Die("Format: " + elems[0] + (isMatch ? " <gen or range[/step]> <rle> [oriented]" : " <gen or range[/step]> <rle> <dx> <dy>"));
       if (isMatch && elems.size() > 3 && (elems[3] != "oriented" || elems.size() > 4))
-        Die("Format: match <gen or range> <rle> [oriented]");
+        Die("Format: match <gen or range[/step]> <rle> [oriented]");
       params.filterOriented.push_back(isMatch && elems.size() > 3);
       CheckRle(elems[2], elems[0]);
 
+      std::vector<std::string> stepElems;
+      split(elems[1], '/', stepElems);
+      if (stepElems.empty() || stepElems.size() > 2 || stepElems[0].empty() || elems[1].back() == '/')
+        Die(elems[0] + ": generation \"" + elems[1] + "\" must be like 50, 1-100 or 1-100/4");
+      int step = stepElems.size() == 2 ? ParseIntOrDie(stepElems[1], elems[0] + " generation step", 1) : 1;
       std::vector<std::string> rangeElems;
-      split(elems[1], '-', rangeElems);
+      split(stepElems[0], '-', rangeElems);
       if (rangeElems.empty() || rangeElems.size() > 2 || rangeElems[0].empty())
-        Die(elems[0] + ": generation \"" + elems[1] + "\" must be like 50 or 1-100");
+        Die(elems[0] + ": generation \"" + elems[1] + "\" must be like 50, 1-100 or 1-100/4");
+      if (rangeElems.size() == 1 && stepElems.size() == 2)
+        Die(elems[0] + ": a step (\"/" + stepElems[1] + "\") needs a range, like 1-100/4");
+      params.filterGenStep.push_back(step);
 
       if (rangeElems.size() == 1) {
-        params.filterGen.push_back(ParseIntOrDie(elems[1], elems[0] + " generation", 0));
+        params.filterGen.push_back(ParseIntOrDie(rangeElems[0], elems[0] + " generation", 0));
         params.filterGenRange.emplace_back(-1, -1);
       } else {
         unsigned minGen = ParseIntOrDie(rangeElems[0], elems[0] + " generation range", 0);
@@ -3706,7 +3715,8 @@ public:
         bool inSingle = (int)g == params.filterGen[k];
         bool inRange = params.filterGen[k] == -1 &&
                        params.filterGenRange[k].first <= (int)g &&
-                       params.filterGenRange[k].second >= (int)g;
+                       params.filterGenRange[k].second >= (int)g &&
+                       ((int)g - params.filterGenRange[k].first) % params.filterGenStep[k] == 0;
         bool shouldCheck = inSingle || (inRange && g >= checkFrom);
         const bool early = inRange && g < successtime; // only with goal-from contact
         const bool checkTrivial = !params.trivialGoals || early;

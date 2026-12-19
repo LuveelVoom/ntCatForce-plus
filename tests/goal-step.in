@@ -1,0 +1,12 @@
+# goal-early with a stepped range: gens 3, 7, 11, ... keep the result with the goal at gen 39
+# and drop the 6 at gen 41 (1-250/4 keeps those 6 instead).
+rule B2n3/S23-q
+num-catalyst 1-2
+num-transparent 1
+stop-after-cats-destroyed 1
+symmetry D2|
+pat b3o$o3bo$2ob2o! -2 -2
+match 3-250/4 b3o$o3bo$2ob2o!
+spaceship-cutoff 6
+cat 2o$2o! 12 -1 -1 .
+cat 2ob2o$bobo$o2bobo$2o2b2o! 10 -3 -2 * locus o! 1 -2

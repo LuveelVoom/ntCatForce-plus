@@ -329,7 +329,7 @@ function build(S, forSetup) {
   S.goals.forEach((f, i) => {
     const n = 'Goal ' + (i + 1), rle = rleOf(f.rle, n), gen = tr(f.gen) || defaultGoalGen();
     if (!rle) { err(n + ' has no pattern.'); return; }
-    if (!/^\d+(-(\d+|max))?$/.test(gen)) { err(n + ': generation must be a number such as 60 or a range such as 20-150 (or 20-max).'); return; }
+    if (!/^\d+(-(\d+|max)(\/[1-9]\d*)?)?$/.test(gen)) { err(n + ': generation must be a number such as 60 or a range such as 20-150 (or 20-max, or 20-150/4 for every 4th generation).'); return; }
     if (f.type === 'match' || f.type === 'matcho') { L.push('match ' + gen + ' ' + rle + (f.type === 'matcho' ? ' oriented' : '')); return; }
     if (!isInt(f.dx) || !isInt(f.dy)) { err(n + ': x and y must be whole numbers.'); return; }
     L.push(f.type + ' ' + gen + ' ' + rle + ' ' + tr(f.dx) + ' ' + tr(f.dy));
@@ -1236,7 +1236,7 @@ function renderGoals() {
       <label class="fld grow"><span class="lbl">Pattern</span><textarea data-k="goals.${i}.rle" data-rle="1" rows="2" spellcheck="false" placeholder="RLE">${esc(f.rle)}</textarea>
         <span class="chips">${GOAL_CHIPS.map(([n, r]) => `<button class="chip" data-fill="${i}" data-rle="${esc(r)}">${esc(n)}</button>`).join('')}<button class="chip" data-fill="${i}" data-rle="@pat">The active pattern</button></span></label>
       <label class="fld"><span class="lbl">At generation(s)</span><input type="text" data-k="goals.${i}.gen" value="${esc(f.gen)}" placeholder="${esc(defaultGoalGen())}">
-        <small>A single number, or a range such as 20-150 (20-max = to the last generation). A range is only checked once every catalyst has recovered.</small></label>
+        <small>A single number, or a range such as 20-150 (20-max = to the last generation; 20-150/4 = only 20, 24, 28, …). A range is only checked once every catalyst has been hit.</small></label>
       ${f.type === 'match' || f.type === 'matcho' ? '' : `<label class="fld"><span class="lbl">x</span><input type="text" data-k="goals.${i}.dx" value="${esc(f.dx)}" inputmode="numeric"></label>
       <label class="fld"><span class="lbl">y</span><input type="text" data-k="goals.${i}.dy" value="${esc(f.dy)}" inputmode="numeric"></label>`}
       <button class="small danger" data-act="delGoal" data-i="${i}">Remove</button>

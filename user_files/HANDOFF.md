@@ -510,3 +510,13 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
   identical; all 24 tests/*.in export identically to the previous page. Not checked in a real browser.
   Seen, not changed: dedup symmetries (ConfigureDuplicateRemoval) come from pat only, ignoring fixed cats (PDLL: "4
   symmetries"); unknown whether solution comparison includes the fixed cats (if not, mirror images could be merged).
+
+- 2026-12-18, filter/`match` range step: `a-b/p` (also `a-max/p`) checks the range only at gens a, a+p, ... (g ≡ a mod p);
+  `filterGenStep`, one extra condition in ValidateFilters' `inRange`. Rejected at parse: step without a range (`40/4`),
+  `/0`, trailing `/`, two steps. Pure restriction, so nothing else changes. Checked (1 thread, scratch build): goal-early
+  7 = 1 at gen 39 (`3-250/4`) + 6 at gen 41 (`1-250/4`), md5s equal to `39-39` / `41-41`; even step finds 0;
+  ex_match (Life, U at gen 98): `5-100/3` and `6-100/2` keep it, `6-100/3`, `7-100/3`, `97-100/2` don't. New tests
+  `tests/goal-step.in` (1/1), `tests/match-step.in` (1/2); rest of the suite unchanged. Generator: gen field accepts
+  `/p`, help text says so (and "checked once every catalyst has been hit", stale since goal-from contact).
+  Not checked: MAP rules, torus 128, the generator in a real browser. Seen, not changed: `1-` (trailing dash) parses as
+  single gen 1.
