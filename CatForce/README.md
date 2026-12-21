@@ -158,6 +158,7 @@ denote optional parameters.
 | `output-gap` | `n` | Number of empty cells between solutions in the output RLE (default 10) |
 | `unique-output` | `filename` | The output file with one square per distinct outcome, laid out in a square grid. The default is `<output>_unique.rle` |
 | `find-oscillators` | `yes`, `max` or `min-max` | Collects catalysed oscillators (periods 3-60 for `yes`) into `<output>_osc.rle` |
+| `complete-hasslers` | `yes`, `only` or `no` | Detects results where the starting object comes back rotated or reflected, and completes them into hasslers in `<output>_hassler.rle`. `only` keeps only the results with a finding |
 | `output-list` | `file` | Writes a text list of every solution, with catalyst RLEs and positions (*Can probably be deprecated*) |
 
 ### Explanations of standard CatForce commands and parameters
@@ -313,6 +314,15 @@ The center of the torus is `(0,0)`. On a 64x64 torus, the left upper corner is `
 **Searching for oscillators (`find-oscillators`)**: an idea from LocalForce. It checks the pattern for periodicity (between the last catalyst placement and `max-gen`). Oscillators that don't perturb any catalysts are discarded.
 
 Oscillators are stored in`<output>_osc.rle`, but not included in the output of `--merge`. The search takes about 20% more time with this command.
+
+**Completing hasslers (`complete-hasslers`)**: meant for match goals of the starting object (`match <range> <pat>`), but it checks every result. The initial object is the starting pattern up to its first interaction with a catalyst, in any of its phases up to then. A return is a later generation where that object appears again, isolated among the non-catalyst cells (dead boundary, like a `match`), every catalyst is intact, and the object is an image T of itself under a rotation or reflection that the rule has (non-isotropic MAP rules: only their own symmetries). T must have finite order k: 2 for 180° and for reflections without a glide, 4 for 90° rotations. Plain shifts and glide reflections are skipped. The completed pattern is the object plus T^i of the catalysts for i < k, each copy in the phase it needs when its own cycle starts.
+
+Findings go into three sections of `<output>_hassler.rle` (LifeHistory), top to bottom:
+1. completed hasslers: the return has nothing else besides object and catalysts, and the completed pattern gives exactly T of itself after one cycle (checked on the unbounded plane); the period is given;
+2. interrupted by junk: other non-catalyst cells at the return (least junk first);
+3. copies interfere: a clean return, but the completed pattern fails the check.
+
+Each result gives at most one finding: a completed one if any return completes, otherwise its first return. In the squares the catalysts (all copies) are state 1, the initial object state 5, and the cells where junk appears in any copy's cycle state 4. State 4 cells turn into state 3 whenever something is born there, including the reaction before the junk forms. Returns are looked for up to the last goal generation (or the success generation + 3 without goals); a result must still pass the single-copy search (catalysts back for `stable-interval`). Results that depend on the torus wrap are not checked. Not included in `--merge` output.
 
 ### Miscellaneous changes
 ---

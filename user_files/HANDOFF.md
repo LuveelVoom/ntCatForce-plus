@@ -528,3 +528,25 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
   `41,2-250/2` = the 6 of `41-41`; ex_match `1-10,98` and `6-100/3,5-100/3` keep the U, `6-100/3,7-100/3` don't; bad
   commas rejected. New tests `goal-list` (2/7), `match-list` (1/2); suite matches. Generator regex/help updated.
   Not checked: MAP rules, torus 128, the generator in a browser.
+
+- 2026-12-21, `complete-hasslers yes|only` (off by default; search unchanged, `only` filters results). In ReportSolution after the
+  torus-edge check (skipped for wrap-dependent results), `FindHassler` runs on torus states cut at (cutX, cutY): initial object =
+  board minus catalysts at gens s <= c0 (c0 = first step where object+catalysts != each alone), one s per shape up to translation;
+  a return at t > c0 = isolated occurrence (LifeTarget match, dead boundary) of an image under a rule symmetry m != id
+  (`RuleHasPlaneIso`, same bit order as PlaneDiffGen) with all catalysts intact, T = (m, v) of finite order (T^k = id).
+  Completed pattern Q = A_s + T^i(catalysts at phase s - i d), i < k. Exact return: `PlaneRun` (dense plane) d gens == T(Q) ->
+  kind 0 (period = least divisor p of k d with T^(p/d)(state p mod d) == Q), else kind 2. Return with junk -> kind 1 (junk marks =
+  union of T^i(J) on dead cells). Priority: completed if any, else first return. Recorded only for kept (non-duplicate) results,
+  deduped by shape key (rule symmetries; kind 0 over all phases). `_hassler.rle` LifeHistory: sections per kind, catalysts 1,
+  object 5, junk 4; kind 1 sorted by junk count.
+  Checked: ex_match (Life, C2even) gives a p196 completed hassler (y=x reflection, 2 copies), casim: oscillator p196 from gen 0;
+  the same under MAP rule A (Life + neighbourhood 239 flipped: only transpose symmetry; only that image tried) -> same p196,
+  casim-checked in rule A. Symmetry lists = casim's for 4 MAP rules (NW+SE birth, A, mirror-only, top-bottom-only). 4-copy and
+  blinker-phase construction checked on pi-heptomino junk entries: |Q_d xor T(Q)| == junk count exactly in most, including blinker
+  catalysts with odd d (61, 110). a5 R-pentomino: a kind-2 finding, casim Q_19 != T(Q). Suite matches; new `tests/hassler.in`
+  (`hassler-on`, 2 results / 1+0+1). Overhead: pi search 24.1 -> 26.8 s (10 threads, one run each).
+  Rejected during build: junk returns without isolation (any shape copy inside debris: pi search 388 findings for 226 results,
+  "back after 1 gen" noise).
+  Not tested: a completed 4-copy (90°) hassler (none found; Life ones tend to leave gliders = junk), period < k d, symmetric
+  searches other than C2even, torus 128, B0 (rejected by CatForce anyway), --merge (not supported). Generator not updated
+  (use "Extra lines").

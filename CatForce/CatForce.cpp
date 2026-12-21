@@ -140,6 +140,7 @@ public:
   bool soloRecovery = false; // auto contact filter: a new catalyst must recover alone at least once
   bool uniqueRecovery = false; // unsafe: one placement per identical perturbation (until the catalyst is back)
   unsigned oscMin = 3, oscMax = 0; // find-oscillators: periods to report (oscMax 0 = off)
+  int completeHasslers = 0;  // complete-hasslers: 0 off, 1 yes, 2 only (keep only results with a hassler)
   bool lightcone = true;
   bool lightconeTight = false; // unsafe: failure region = only the mismatched cells at the failure time     // prune placements that cannot reach the next catalyst failure in time
   std::string uniqueFile;    // one square per distinct outcome (default: <output>_unique.rle)
@@ -723,7 +724,7 @@ static const char *const kKeywords[] = {
     "symmetry", "also-required", "stop-after-cats-destroyed", "max-junk", "junk-ignore", "goal-survive", "trivial-goals", "goal-from", "keep-duplicates", "keep-ship-shifts",
     "keep-interacting", "output-gap", "bait", "threads", "max-time", "max-results", "output-list",
     "verbose", "part", "unique-output", "lightcone", "lightcone-tight", "resume-from", "contact-filter", "split-level",
-    "unique-recovery", "find-oscillators",
+    "unique-recovery", "find-oscillators", "complete-hasslers",
     "spaceship-cutoff", "torus", "fixed-cat", "catalyst-zone", "no-catalyst-zone", "keep-empty", "torus-edge", "sort-by",
     "layout", "legend"};
 
@@ -1542,6 +1543,17 @@ void ReadParams(const std::string& fname, std::vector<CatalystInput> &catalysts,
       params.soloRecovery = !(elems[1] == "no" || elems[1] == "false" || elems[1] == "0" || elems[1] == "off");
     if (elems[0] == "unique-recovery")
       params.uniqueRecovery = !(elems[1] == "no" || elems[1] == "false" || elems[1] == "0" || elems[1] == "off");
+    if (elems[0] == "complete-hasslers") {
+      const std::string &v = elems[1];
+      if (v == "no" || v == "false" || v == "off" || v == "0")
+        params.completeHasslers = 0;
+      else if (v == "yes" || v == "true" || v == "on")
+        params.completeHasslers = 1;
+      else if (v == "only")
+        params.completeHasslers = 2;
+      else
+        Die("complete-hasslers " + v + ": use yes, no or only");
+    }
     if (elems[0] == "find-oscillators") {
       // "yes" (periods 3-60), "max", or "min-max"; "no" turns it off
       const std::string &v = elems[1];
@@ -2545,6 +2557,149 @@ static std::vector<int> CutOrigins(row_t occupied) {
   return out;
 }
 
+// ---- complete-hasslers: plane cell sets and isometries ----------------------
+// Cells are (x, y) on the plane, x right, y down, kept sorted.
+using PlaneCells = std::vector<std::pair<int, int>>;
+
+// The 8 linear isometries: x' = a x + b y, y' = c x + d y.
+struct PlaneIso { int a, b, c, d; };
+static const PlaneIso kPlaneIsos[8] = {{1, 0, 0, 1},  {0, -1, 1, 0}, {-1, 0, 0, -1}, {0, 1, -1, 0},
+                                       {-1, 0, 0, 1}, {1, 0, 0, -1}, {0, 1, 1, 0},   {0, -1, -1, 0}};
+static const char *const kPlaneIsoNames[8] = {
+    "unchanged", "rotated 90 clockwise", "rotated 180", "rotated 90 anticlockwise",
+    "mirrored left-right", "mirrored top-bottom", "reflected in the y=x diagonal", "reflected in the y=-x diagonal"};
+static const unsigned kPlaneIsoOrder[8] = {1, 4, 2, 4, 2, 2, 2, 2};
+
+// The current rule commutes with isometry m (table entries agree on every
+// neighbourhood and its image; bit 3*(1-dx) + (dy+1) is the cell at (x+dx, y+dy)).
+static bool RuleHasPlaneIso(int m) {
+  const PlaneIso &M = kPlaneIsos[m];
+  for (int idx = 0; idx < 512; idx++) {
+    int img = 0;
+    for (int dx = -1; dx <= 1; dx++)
+      for (int dy = -1; dy <= 1; dy++)
+        if (idx & (1 << (3 * (1 - dx) + (dy + 1)))) {
+          int nx = M.a * dx + M.b * dy, ny = M.c * dx + M.d * dy;
+          img |= 1 << (3 * (1 - nx) + (ny + 1));
+        }
+    if (table[idx] != table[img])
+      return false;
+  }
+  return true;
+}
+
+static PlaneCells ApplyPlaneIso(const PlaneCells &c, int m, int vx, int vy) {
+  const PlaneIso &M = kPlaneIsos[m];
+  PlaneCells out;
+  out.reserve(c.size());
+  for (auto &p : c)
+    out.push_back({M.a * p.first + M.b * p.second + vx, M.c * p.first + M.d * p.second + vy});
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+static std::pair<int, int> PlaneMin(const PlaneCells &c) {
+  int x = INT_MAX, y = INT_MAX;
+  for (auto &p : c) { x = std::min(x, p.first); y = std::min(y, p.second); }
+  return {x, y};
+}
+
+static PlaneCells PlaneNormalized(const PlaneCells &c) {
+  auto mn = PlaneMin(c);
+  PlaneCells out;
+  out.reserve(c.size());
+  for (auto &p : c) out.push_back({p.first - mn.first, p.second - mn.second});
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+static uint64_t PlaneHash(const PlaneCells &c) {
+  uint64_t h = 0x84222325CBF29CE4ULL ^ c.size();
+  for (auto &p : c) {
+    h ^= ((uint64_t)(uint32_t)p.first << 32) | (uint32_t)p.second;
+    h *= 0x9E3779B97F4A7C15ULL;
+    h ^= h >> 29;
+  }
+  return h;
+}
+
+// Same value for every image of `c` under the isometries `isos`, at any position.
+static uint64_t PlaneShapeKey(const PlaneCells &c, const std::vector<int> &isos) {
+  uint64_t key = ~0ULL;
+  for (int m : isos)
+    key = std::min(key, PlaneHash(PlaneNormalized(ApplyPlaneIso(c, m, 0, 0))));
+  return key;
+}
+
+// Torus cells as plane cells, the torus cut open around (ox, oy) (see PlaneDiffGen).
+static PlaneCells TorusToPlane(const LifeState &s, int ox, int oy) {
+  PlaneCells out;
+  const int lx = ox - N / 2, ly = oy - N / 2;
+  for (int i = 0; i < N; i++)
+    for (row_t col = s.state[i]; col; col &= col - 1) {
+      int j = RowCtz(col);
+      out.push_back({((i - lx) % N + N) % N + lx, ((j - ly) % N + N) % N + ly});
+    }
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+// Dense run on the plane, big enough that nothing reaches the edge in `gens` generations.
+struct PlaneRun {
+  int P, offx, offy, x0, x1, y0, y1; // live box in grid coordinates
+  std::vector<uint8_t> cur, nxt;
+  PlaneRun(const PlaneCells &init, unsigned gens) {
+    auto mn = PlaneMin(init);
+    int mxx = mn.first, mxy = mn.second;
+    for (auto &p : init) { mxx = std::max(mxx, p.first); mxy = std::max(mxy, p.second); }
+    const int margin = (int)gens + 3;
+    P = std::max(mxx - mn.first, mxy - mn.second) + 1 + 2 * margin;
+    offx = margin - mn.first;
+    offy = margin - mn.second;
+    cur.assign((size_t)P * P, 0);
+    nxt.assign((size_t)P * P, 0);
+    x0 = y0 = P;
+    x1 = y1 = -1;
+    for (auto &p : init) {
+      int x = p.first + offx, y = p.second + offy;
+      cur[(size_t)y * P + x] = 1;
+      x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y);
+    }
+  }
+  void Step() {
+    if (x1 < 0)
+      return;
+    int nx0 = P, nx1 = -1, ny0 = P, ny1 = -1;
+    for (int y = y0 - 1; y <= y1 + 1; y++)
+      for (int x = x0 - 1; x <= x1 + 1; x++) {
+        unsigned idx = 0;
+        for (int dx = -1; dx <= 1; dx++)
+          for (int dy = -1; dy <= 1; dy++)
+            if (cur[(size_t)(y + dy) * P + (x + dx)])
+              idx |= 1u << (3 * (1 - dx) + (dy + 1));
+        uint8_t v = table[idx] ? 1 : 0;
+        nxt[(size_t)y * P + x] = v;
+        if (v) {
+          nx0 = std::min(nx0, x); nx1 = std::max(nx1, x);
+          ny0 = std::min(ny0, y); ny1 = std::max(ny1, y);
+        }
+      }
+    for (int y = y0 - 1; y <= y1 + 1; y++)
+      std::copy(nxt.begin() + (size_t)y * P + (x0 - 1), nxt.begin() + (size_t)y * P + (x1 + 2),
+                cur.begin() + (size_t)y * P + (x0 - 1));
+    x0 = nx0; x1 = nx1; y0 = ny0; y1 = ny1;
+  }
+  PlaneCells Cells() const {
+    PlaneCells out;
+    if (x1 >= 0)
+      for (int x = x0; x <= x1; x++)
+        for (int y = y0; y <= y1; y++)
+          if (cur[(size_t)y * P + x])
+            out.push_back({x - offx, y - offy});
+    return out; // sorted by x, then y
+  }
+};
+
 // The patterns in a square grid, each cropped to its own bounding box (RLE body with "!").
 static std::string GridRLE(const std::vector<LifeState> &states, int gap) {
   unsigned n = states.size(), cols = 1;
@@ -3220,6 +3375,7 @@ public:
     alsoRequired = LifeState::Parse(params.alsoRequired.c_str(), params.alsoRequiredXY.first, params.alsoRequiredXY.second);
     pat |= alsoRequired; // also-required cells are part of the starting pattern
     ConfigureDuplicateRemoval();
+    SetupHasslers();
 
     for (unsigned i = 0; i < params.targetFilter.size(); i++)
       targetFilter.push_back(LifeTarget::Parse(params.targetFilter[i].c_str(),
@@ -3406,6 +3562,8 @@ public:
     }
     if (params.oscMax > 0)
       std::cout << ", oscillators: " << oscillators.size();
+    if (params.completeHasslers)
+      std::cout << ", hasslers: " << hasslers.size();
     std::cout << ", now: ";
     PrintTime(sec);
     std::cout << std::setfill(' ');
@@ -3434,13 +3592,14 @@ public:
     // Skip rewriting the (potentially large) output files if nothing was
     // added since the last save to the same file.
     if (saveFile && params.outputFile == lastSavedName && found == lastSavedFound &&
-        fullfound == lastSavedFullFound && oscillators.size() == lastSavedOsc)
+        fullfound == lastSavedFullFound && oscillators.size() == lastSavedOsc && hasslers.size() == lastSavedHassler)
       saveFile = false;
     if (saveFile) {
       lastSavedName = params.outputFile;
       lastSavedFound = found;
       lastSavedFullFound = fullfound;
       lastSavedOsc = oscillators.size();
+      lastSavedHassler = hasslers.size();
       std::cout << "Saving " << params.outputFile << "... " << std::flush;
 
       categoryContainer->SortResults(params.sortBy);
@@ -3486,6 +3645,9 @@ public:
         osc << "x = 0, y = 0, rule = " << RuleForHeader() << "\n" << WrapRle(GridRLE(inits, params.outputGap));
         SaveTextAtomically(AddSuffix(params.outputFile, "_osc"), osc.str());
       }
+
+      if (params.completeHasslers)
+        SaveTextAtomically(AddSuffix(params.outputFile, "_hassler"), HasslerFile());
 
       if (!params.outputList.empty()) {
         std::vector<std::string> sorted = solutionLines;
@@ -4085,6 +4247,19 @@ public:
         description += " | DEPENDS ON THE TORUS WRAP (differs on the plane from gen " + std::to_string(wrapGen) + ")";
     }
 
+    // complete-hasslers (not for results that depend on the torus wrap)
+    HasslerFound hassler;
+    bool hasHassler = false;
+    if (params.completeHasslers && !edge)
+      hasHassler = FindHassler(conf, HasslerEnd(successtime), cutX, cutY, hassler);
+    if (params.completeHasslers == 2 && !hasHassler)
+      return;
+    if (hasHassler) {
+      static const char *const tag[3] = {"completes to a hassler", "hassler interrupted by junk", "hassler, copies interfere"};
+      description += std::string(" | ") + tag[hassler.kind];
+      hassler.desc += " | " + description;
+    }
+
     SolutionInfo info;
     info.cats = conf.startingCatalysts;
     info.desc = description;
@@ -4107,6 +4282,8 @@ public:
 
     std::lock_guard<std::mutex> lk(mtx);
     if (AddSolution(init, afterCatalyst, steppedCatalysts, conf, successtime - params.stableInterval + 2, goal, &extent, info)) {
+      if (hasHassler && hasslerKeys.insert(hassler.key ^ (uint64_t)hassler.kind).second)
+        hasslers.push_back(std::move(hassler));
 
       if (params.maxResults > 0 && found >= params.maxResults && !stopFlag.exchange(true))
         stopReason = "max-results reached";
@@ -4828,6 +5005,9 @@ public:
     if (params.oscMax > 0)
       std::cout << "  oscillators:   catalysed, period " << params.oscMin << "-" << params.oscMax << " -> "
                 << AddSuffix(params.outputFile, "_osc") << std::endl;
+    if (params.completeHasslers)
+      std::cout << "  hasslers:      detected and completed" << (params.completeHasslers == 2 ? " (only results with one are kept)" : "")
+                << " -> " << AddSuffix(params.outputFile, "_hassler") << std::endl;
     BuildSearchBounds();
   }
 
@@ -5588,6 +5768,291 @@ public:
         oscillators.push_back({osc, desc});
     }
   }
+
+  // ---- complete-hasslers --------------------------------------------------
+  // The initial object is the pattern before its first interaction with a catalyst
+  // (any of its phases up to then). A hassler: at a later generation t the object is
+  // back, as an image T(A) under a rotation/reflection that the rule respects and
+  // that has finite order k (T^k = identity, so no glides or plain shifts), with
+  // every catalyst intact. Completing it places T^i of the catalysts (i < k), each in
+  // the phase it needs when copy i's cycle starts. Kinds:
+  //   0 completed: nothing else besides object and catalysts at t, and the completed
+  //     pattern run on the plane gives exactly T(itself) after t - s generations
+  //     (so it is periodic, period dividing k (t - s));
+  //   1 interrupted by junk: other cells (junk) at t, the first such generation;
+  //   2 copies interfere: back exactly, but the completed pattern fails the check.
+  struct HasslerFound {
+    int kind = -1;
+    PlaneCells live, object, junk; // completed pattern at gen s; object A_s; junk marks
+    std::string desc;
+    uint64_t key = 0;
+    unsigned junkCount = 0;        // kind 1: junk cells at the return
+  };
+  std::vector<HasslerFound> hasslers; // guarded by mtx
+  std::unordered_set<uint64_t> hasslerKeys;
+  std::vector<int> hasslerIsos;       // rule symmetries other than the identity
+  std::vector<int> hasslerAllIsos;    // with the identity (for shape keys)
+  mutable size_t lastSavedHassler = ~(size_t)0;
+
+  void SetupHasslers() {
+    hasslerIsos.clear();
+    hasslerAllIsos = {0};
+    for (int m = 1; m < 8; m++)
+      if (RuleHasPlaneIso(m)) {
+        hasslerIsos.push_back(m);
+        hasslerAllIsos.push_back(m);
+      }
+    if (params.completeHasslers && hasslerIsos.empty())
+      std::cout << "Warning: complete-hasslers: the rule has no rotation or reflection symmetry, so no hasslers can be found" << std::endl;
+    else if (params.completeHasslers && hasslerIsos.size() < 7) {
+      std::cout << "complete-hasslers: the rule is not isotropic; object images tried:";
+      for (int m : hasslerIsos) std::cout << " " << kPlaneIsoNames[m] << ";";
+      std::cout << std::endl;
+    }
+  }
+
+  unsigned HasslerEnd(unsigned successtime) const {
+    return std::max(successtime + 3, hasFilter ? filterMaxGen : 0u);
+  }
+
+  // Applies T = (m, v) n times.
+  static PlaneCells ApplyT(PlaneCells c, int m, int vx, int vy, unsigned n) {
+    for (unsigned i = 0; i < n; i++)
+      c = ApplyPlaneIso(c, m, vx, vy);
+    return c;
+  }
+
+  // Fills `out` with a completed hassler if any return completes, else the first return found
+  // (by generation of the return); false if none.
+  // (ox, oy): where the torus is cut open (the result must not depend on the wrap).
+  bool FindHassler(const Configuration &conf, unsigned E, int ox, int oy, HasslerFound &out) const {
+    if (hasslerIsos.empty())
+      return false;
+    thread_local std::vector<LifeState> S, C, A;
+    S.resize(E + 1); C.resize(E + 1); A.resize(E + 1);
+    {
+      LifeState w = conf.startingCatalysts;
+      w.JoinWSymChain(pat, params.symmetryChain);
+      LifeState c = conf.startingCatalysts;
+      for (unsigned g = 0; g <= E; g++) {
+        S[g] = w; C[g] = c;
+        if (g < E) { w.Step(); c.Step(); }
+      }
+    }
+    // catalysts' own period (all catalyst phases come from C[0..Pc-1])
+    unsigned Pc = 0;
+    {
+      LifeState c = conf.startingCatalysts;
+      for (unsigned p = 1; p <= 1024 && !Pc; p++) {
+        c.Step();
+        if (c == conf.startingCatalysts) Pc = p;
+      }
+    }
+    if (Pc == 0)
+      return false;
+    auto catPhase = [&](long g) {
+      LifeState c = conf.startingCatalysts;
+      c.Step((unsigned)(((g % (long)Pc) + Pc) % Pc));
+      return c;
+    };
+    std::vector<char> intact(E + 1);
+    for (unsigned g = 0; g <= E; g++) {
+      intact[g] = (S[g] & C[g]) == C[g];
+      A[g] = S[g] & ~C[g];
+    }
+    // first interaction: one step of object and catalysts together != each alone
+    unsigned c0 = E;
+    for (unsigned g = 0; g < E && c0 == E; g++) {
+      if (!intact[g]) { c0 = g == 0 ? 0 : g - 1; break; }
+      LifeState a = A[g];
+      a.Step();
+      if (!(S[g + 1] == (a | C[g + 1])))
+        c0 = g;
+    }
+    if (c0 >= E)
+      return false;
+
+    // initial-object phases: one per shape up to translation
+    struct Cand { unsigned s; PlaneCells cells; unsigned pop; std::vector<LifeTarget> targets; std::vector<PlaneCells> imgs; };
+    std::vector<Cand> cands;
+    std::unordered_set<uint64_t> seenShapes;
+    for (unsigned s = 0; s <= c0; s++) {
+      if (!intact[s] || A[s].IsEmpty()) continue;
+      PlaneCells cells = TorusToPlane(A[s], ox, oy);
+      if (!seenShapes.insert(PlaneHash(PlaneNormalized(cells))).second) continue;
+      Cand cd;
+      cd.s = s; cd.cells = cells; cd.pop = cells.size();
+      for (int m : hasslerIsos) {
+        PlaneCells img = PlaneNormalized(ApplyPlaneIso(cells, m, 0, 0));
+        LifeState t;
+        for (auto &p : img) t.SetCell(p.first, p.second, 1);
+        t.RecalculateMinMax();
+        cd.targets.push_back(LifeTarget(t)); // the object with a dead boundary (as match goals)
+        cd.imgs.push_back(img);
+      }
+      cands.push_back(std::move(cd));
+    }
+
+    HasslerFound best;
+    std::set<std::tuple<int, int, int, unsigned>> tried; // (m, vx, vy, d) already checked exactly
+    bool haveJunk = false;
+    for (unsigned t = c0 + 1; t <= E; t++) {
+      if (!intact[t]) continue;
+      const unsigned popT = A[t].GetPop();
+      for (const Cand &cd : cands) {
+        if (popT < cd.pop) continue;
+        const unsigned d = t - cd.s;
+        for (size_t mi = 0; mi < hasslerIsos.size(); mi++) {
+          const int m = hasslerIsos[mi];
+          const bool exact = popT == cd.pop;
+          if (!exact && haveJunk) continue;
+          LifeState matches = A[t].Match(cd.targets[mi]);
+          if (matches.IsEmpty()) continue;
+          for (int x = 0; x < N; x++)
+            for (row_t col = matches.state[x]; col; col &= col - 1) {
+              LifeState one;
+              one.state[x] = col & (~col + 1);
+              one.RecalculateMinMax();
+              PlaneCells occ = TorusToPlane(one.Convolve(cd.targets[mi].wanted), ox, oy);
+              if (PlaneNormalized(occ) != cd.imgs[mi]) continue; // cut open through the occurrence
+              auto mo = PlaneMin(occ);
+              auto mi0 = PlaneMin(ApplyPlaneIso(cd.cells, m, 0, 0));
+              const int vx = mo.first - mi0.first, vy = mo.second - mi0.second;
+              const unsigned k = kPlaneIsoOrder[m];
+              PlaneCells probe{{0, 0}};
+              if (ApplyT(probe, m, vx, vy, k) != probe) continue; // glide: no finite completion
+              if (exact && !tried.insert({m, vx, vy, d}).second) continue;
+
+              // the completed pattern at gen s
+              PlaneCells Q = cd.cells;
+              std::vector<PlaneCells> catCopies;
+              for (unsigned i = 0; i < k; i++) {
+                PlaneCells ci = ApplyT(TorusToPlane(catPhase((long)cd.s - (long)i * d), ox, oy), m, vx, vy, i);
+                PlaneCells u;
+                std::set_union(Q.begin(), Q.end(), ci.begin(), ci.end(), std::back_inserter(u));
+                Q.swap(u);
+              }
+              HasslerFound h;
+              h.live = Q;
+              h.object = cd.cells;
+              std::stringstream ds;
+              ds << "object back " << kPlaneIsoNames[m] << " after " << d << " gens (gen " << cd.s << " -> " << t
+                 << "), " << k << " copies";
+              if (exact) {
+                std::vector<PlaneCells> st;
+                st.reserve(d);
+                PlaneRun run(Q, d);
+                for (unsigned g = 0; g < d; g++) {
+                  st.push_back(g == 0 ? Q : run.Cells());
+                  run.Step();
+                }
+                PlaneCells last = run.Cells();
+                std::sort(last.begin(), last.end());
+                for (auto &v : st) std::sort(v.begin(), v.end());
+                if (last == ApplyPlaneIso(Q, m, vx, vy)) {
+                  unsigned P = k * d;
+                  for (unsigned p = 1; p < k * d; p++) {
+                    if ((k * d) % p) continue;
+                    if (ApplyT(st[p % d], m, vx, vy, p / d) == Q) { P = p; break; }
+                  }
+                  uint64_t key = ~0ULL;
+                  for (unsigned r = 0; r < std::min(P, d); r++)
+                    key = std::min(key, PlaneShapeKey(st[r], hasslerAllIsos));
+                  h.kind = 0;
+                  h.key = key;
+                  h.desc = "period " + std::to_string(P) + ", " + std::to_string(Q.size()) + " cells: " + ds.str();
+                  out = h;
+                  return true;
+                }
+                if (best.kind < 0) {
+                  h.kind = 2;
+                  h.key = PlaneShapeKey(Q, hasslerAllIsos) ^ 2;
+                  h.desc = ds.str() + ", the copies interfere";
+                  best = h;
+                }
+              } else if (!haveJunk) {
+                PlaneCells objT = ApplyPlaneIso(cd.cells, m, vx, vy), all = TorusToPlane(A[t], ox, oy), J;
+                std::set_difference(all.begin(), all.end(), objT.begin(), objT.end(), std::back_inserter(J));
+                PlaneCells marks;
+                for (unsigned i = 0; i < k; i++) {
+                  PlaneCells ji = ApplyT(J, m, vx, vy, i), u;
+                  std::set_union(marks.begin(), marks.end(), ji.begin(), ji.end(), std::back_inserter(u));
+                  marks.swap(u);
+                }
+                PlaneCells deadMarks;
+                std::set_difference(marks.begin(), marks.end(), Q.begin(), Q.end(), std::back_inserter(deadMarks));
+                h.junk = deadMarks;
+                h.junkCount = J.size();
+                h.kind = 1;
+                h.key = PlaneShapeKey(Q, hasslerAllIsos) ^ 1;
+                h.desc = ds.str() + ", " + std::to_string(J.size()) + " junk cells at gen " + std::to_string(t);
+                haveJunk = true;
+                if (best.kind < 0) best = h; // the first return, unless a later one completes
+              }
+            }
+        }
+      }
+    }
+    if (best.kind < 0)
+      return false;
+    out = best;
+    return true;
+  }
+
+  // _hassler.rle: LifeHistory, one section per kind (top to bottom), squares left to right.
+  // States: catalysts and other live cells 1, initial object 5, cells where junk appears 4.
+  std::string HasslerFile() const {
+    static const char *const names[3] = {"completed hasslers", "hasslers interrupted by junk",
+                                         "hasslers whose completed copies interfere"};
+    std::stringstream hdr;
+    hdr << "#C CatForce complete-hasslers: " << hasslers.size()
+        << " finding(s). Sections top to bottom; squares left to right, then down.\n"
+        << "#C State 5 = initial object, 4 = where junk appears (any copy's cycle), 1 = catalysts. Junk section: least junk first.\n";
+    std::vector<std::vector<uint8_t>> vec;
+    int width = 1, yTop = 0, section = 0;
+    struct Placed { const HasslerFound *h; int x, y; };
+    std::vector<Placed> placed;
+    for (int kind = 0; kind < 3; kind++) {
+      std::vector<const HasslerFound *> list;
+      for (auto &h : hasslers)
+        if (h.kind == kind) list.push_back(&h);
+      if (list.empty()) continue;
+      if (kind == 1)
+        std::stable_sort(list.begin(), list.end(), [](const HasslerFound *a, const HasslerFound *b) { return a->junkCount < b->junkCount; });
+      section++;
+      hdr << "#C Section " << section << ": " << names[kind] << " (" << list.size() << ")\n";
+      int side = 1;
+      for (auto *h : list) {
+        PlaneCells all = h->live;
+        all.insert(all.end(), h->junk.begin(), h->junk.end());
+        int x0 = INT_MAX, x1 = INT_MIN, y0 = INT_MAX, y1 = INT_MIN;
+        for (auto &p : all) { x0 = std::min(x0, p.first); x1 = std::max(x1, p.first); y0 = std::min(y0, p.second); y1 = std::max(y1, p.second); }
+        side = std::max(side, std::max(x1 - x0, y1 - y0) + 1);
+      }
+      side += std::max(params.outputGap, 10);
+      unsigned cols = 1;
+      while (cols * cols < list.size()) cols++;
+      for (size_t i = 0; i < list.size(); i++) {
+        hdr << "#C " << section << "." << (i + 1) << ": " << list[i]->desc << "\n";
+        placed.push_back({list[i], (int)(side * (i % cols)), yTop + (int)(side * (i / cols))});
+      }
+      width = std::max(width, (int)(side * cols));
+      yTop += side * (int)((list.size() + cols - 1) / cols) + side; // an empty band between sections
+    }
+    vec.assign(width, std::vector<uint8_t>(std::max(1, yTop), 0));
+    for (auto &pl : placed) {
+      PlaneCells all = pl.h->live;
+      all.insert(all.end(), pl.h->junk.begin(), pl.h->junk.end());
+      auto mn = PlaneMin(all);
+      auto put = [&](const PlaneCells &c, uint8_t v) {
+        for (auto &p : c) vec[pl.x + p.first - mn.first][pl.y + p.second - mn.second] = v;
+      };
+      put(pl.h->junk, 4);
+      put(pl.h->live, 1);
+      put(pl.h->object, 5);
+    }
+    return hdr.str() + "x = 0, y = 0, rule = " + HistoryRuleForHeader() + "\n" + WrapRle(GetRLE(vec, true) + "!");
+  }
 };
 
 
@@ -5884,6 +6349,12 @@ int main(int argc, char *argv[]) {
   if (searcher.params.oscMax > 0)
     printf("Catalysed oscillators found: %zu (in %s)\n", searcher.oscillators.size(),
            AddSuffix(searcher.params.outputFile, "_osc").c_str());
+  if (searcher.params.completeHasslers) {
+    unsigned n[3] = {0, 0, 0};
+    for (auto &h : searcher.hasslers) n[h.kind]++;
+    printf("Hasslers: %u completed, %u interrupted by junk, %u with interfering copies (in %s)\n", n[0], n[1], n[2],
+           AddSuffix(searcher.params.outputFile, "_hassler").c_str());
+  }
   if (searcher.edgeFlagged > 0)
     printf("Solutions that depend on the torus wrap (differ on the plane; marked; \"torus-edge drop\" removes them, \"torus 128\" gives more room): %u\n",
            searcher.edgeFlagged.load());
