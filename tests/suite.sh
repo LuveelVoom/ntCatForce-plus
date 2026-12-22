@@ -19,7 +19,7 @@ d=$OUT/ship-escape-on; mkdir -p "$d"; cp "$S/ship-escape.in" "$d/"; cd "$d"; "$B
 printf "%-26s %6s  %s\n" ship-escape-on - "$(grep '^results' log.txt | tail -1 | cut -d, -f1)"
 d=$OUT/ship-osc-on; mkdir -p "$d"; cp "$S/ship-osc.in" "$d/"; cd "$d"; "$BIN" ship-osc.in --max-time 60 > log.txt 2>&1
 printf "%-26s %6s  %s\n" ship-osc-on - "$(grep '^results' log.txt | tail -1 | cut -d, -f1)"
-# complete-hasslers on ex_match: one completed p196 hassler, one interrupted by junk ("results/completed+junk+interfering")
+# complete-hasslers on ex_match: one completed p196 hassler (the other result's copies overlap, so it is skipped) ("results/completed+junk+interfering")
 d=$OUT/hassler-on; mkdir -p "$d"; cp "$S/hassler.in" "$d/"; cd "$d"; "$BIN" hassler.in --max-time 60 > log.txt 2>&1
 printf "%-26s %6s  %s\n" hassler-on - "hasslers: $(grep '^results' log.txt | tail -1 | cut -d, -f1 | sed 's/.*\///')/$(grep '^Hasslers' log.txt | sed -E 's/Hasslers: ([0-9]+) completed, ([0-9]+) interrupted by junk, ([0-9]+) with.*/\1+\2+\3/')"
 } | tee "$OUT/summary.txt"

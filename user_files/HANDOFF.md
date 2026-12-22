@@ -550,3 +550,9 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
   Not tested: a completed 4-copy (90°) hassler (none found; Life ones tend to leave gliders = junk), period < k d, symmetric
   searches other than C2even, torus 128, B0 (rejected by CatForce anyway), --merge (not supported). Generator not updated
   (use "Extra lines").
+
+- 2026-12-21, hassler overlap filter: completions whose catalyst copies overlap (a cell of one copy's 8-connected catalyst piece is
+  live in another copy or in the object, unless the other copy has exactly that piece = shared catalyst) are skipped, and the
+  result's other returns are tried; `hassler-overlap yes` keeps them. Count printed at the end. ex_match: its kind-2 finding was an
+  eater partially overlapping its reflected copy (temporary debug print) -> dropped; suite hassler-on now 2/1+0+0. pi search
+  (Life, only): 210 candidates skipped, kept results 185 -> 172. Not checked independently of the C++ code (casim) which cells overlap.

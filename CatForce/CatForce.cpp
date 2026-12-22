@@ -141,6 +141,7 @@ public:
   bool uniqueRecovery = false; // unsafe: one placement per identical perturbation (until the catalyst is back)
   unsigned oscMin = 3, oscMax = 0; // find-oscillators: periods to report (oscMax 0 = off)
   int completeHasslers = 0;  // complete-hasslers: 0 off, 1 yes, 2 only (keep only results with a hassler)
+  bool hasslerOverlap = false; // hassler-overlap yes: keep completions whose catalyst copies overlap
   bool lightcone = true;
   bool lightconeTight = false; // unsafe: failure region = only the mismatched cells at the failure time     // prune placements that cannot reach the next catalyst failure in time
   std::string uniqueFile;    // one square per distinct outcome (default: <output>_unique.rle)
@@ -724,7 +725,7 @@ static const char *const kKeywords[] = {
     "symmetry", "also-required", "stop-after-cats-destroyed", "max-junk", "junk-ignore", "goal-survive", "trivial-goals", "goal-from", "keep-duplicates", "keep-ship-shifts",
     "keep-interacting", "output-gap", "bait", "threads", "max-time", "max-results", "output-list",
     "verbose", "part", "unique-output", "lightcone", "lightcone-tight", "resume-from", "contact-filter", "split-level",
-    "unique-recovery", "find-oscillators", "complete-hasslers",
+    "unique-recovery", "find-oscillators", "complete-hasslers", "hassler-overlap",
     "spaceship-cutoff", "torus", "fixed-cat", "catalyst-zone", "no-catalyst-zone", "keep-empty", "torus-edge", "sort-by",
     "layout", "legend"};
 
@@ -1554,6 +1555,8 @@ void ReadParams(const std::string& fname, std::vector<CatalystInput> &catalysts,
       else
         Die("complete-hasslers " + v + ": use yes, no or only");
     }
+    if (elems[0] == "hassler-overlap")
+      params.hasslerOverlap = !(elems[1] == "no" || elems[1] == "false" || elems[1] == "0" || elems[1] == "off");
     if (elems[0] == "find-oscillators") {
       // "yes" (periods 3-60), "max", or "min-max"; "no" turns it off
       const std::string &v = elems[1];
@@ -2642,6 +2645,57 @@ static PlaneCells TorusToPlane(const LifeState &s, int ox, int oy) {
     }
   std::sort(out.begin(), out.end());
   return out;
+}
+
+// Catalyst copies of a completed hassler overlap: a cell of one copy is also live in
+// another copy or in the object. A catalyst piece (8-connected) that another copy has
+// exactly (same cells, same phase) is one shared catalyst and does not count.
+static bool HasslerCopiesOverlap(const std::vector<PlaneCells> &copies, const PlaneCells &object) {
+  auto has = [](const PlaneCells &c, std::pair<int, int> p) { return std::binary_search(c.begin(), c.end(), p); };
+  for (size_t i = 0; i < copies.size(); i++) {
+    std::vector<char> done(copies[i].size(), 0);
+    for (size_t a = 0; a < copies[i].size(); a++) {
+      if (done[a]) continue;
+      PlaneCells piece{copies[i][a]}; // flood the piece
+      done[a] = 1;
+      for (size_t q = 0; q < piece.size(); q++)
+        for (int dx = -1; dx <= 1; dx++)
+          for (int dy = -1; dy <= 1; dy++) {
+            std::pair<int, int> n{piece[q].first + dx, piece[q].second + dy};
+            auto it = std::lower_bound(copies[i].begin(), copies[i].end(), n);
+            if (it != copies[i].end() && *it == n && !done[it - copies[i].begin()]) {
+              done[it - copies[i].begin()] = 1;
+              piece.push_back(n);
+            }
+          }
+      std::sort(piece.begin(), piece.end());
+      for (auto &p : piece)
+        if (has(object, p))
+          return true;
+      for (size_t j = 0; j < copies.size(); j++) {
+        if (j == i) continue;
+        bool any = false, all = true;
+        for (auto &p : piece) {
+          bool h = has(copies[j], p);
+          any |= h;
+          all &= h;
+        }
+        if (!any) continue;
+        // shared only if copy j has exactly this piece (nothing of j's touches it beyond it)
+        bool exactPiece = all;
+        for (auto &p : piece)
+          for (int dx = -1; dx <= 1 && exactPiece; dx++)
+            for (int dy = -1; dy <= 1 && exactPiece; dy++) {
+              std::pair<int, int> n{p.first + dx, p.second + dy};
+              if (has(copies[j], n) && !std::binary_search(piece.begin(), piece.end(), n))
+                exactPiece = false;
+            }
+        if (!exactPiece)
+          return true;
+      }
+    }
+  }
+  return false;
 }
 
 // Dense run on the plane, big enough that nothing reaches the edge in `gens` generations.
@@ -5789,6 +5843,7 @@ public:
     unsigned junkCount = 0;        // kind 1: junk cells at the return
   };
   std::vector<HasslerFound> hasslers; // guarded by mtx
+  mutable std::atomic<unsigned> hasslerOverlapSkipped{0}; // completions skipped: catalyst copies overlap
   std::unordered_set<uint64_t> hasslerKeys;
   std::vector<int> hasslerIsos;       // rule symmetries other than the identity
   std::vector<int> hasslerAllIsos;    // with the identity (for shape keys)
@@ -5931,6 +5986,11 @@ public:
                 PlaneCells u;
                 std::set_union(Q.begin(), Q.end(), ci.begin(), ci.end(), std::back_inserter(u));
                 Q.swap(u);
+                catCopies.push_back(std::move(ci));
+              }
+              if (!params.hasslerOverlap && HasslerCopiesOverlap(catCopies, cd.cells)) {
+                hasslerOverlapSkipped++;
+                continue;
               }
               HasslerFound h;
               h.live = Q;
@@ -6354,6 +6414,9 @@ int main(int argc, char *argv[]) {
     for (auto &h : searcher.hasslers) n[h.kind]++;
     printf("Hasslers: %u completed, %u interrupted by junk, %u with interfering copies (in %s)\n", n[0], n[1], n[2],
            AddSuffix(searcher.params.outputFile, "_hassler").c_str());
+    if (!searcher.params.hasslerOverlap)
+      printf("Hassler completions skipped because catalyst copies overlap (\"hassler-overlap yes\" keeps them): %u\n",
+             searcher.hasslerOverlapSkipped.load());
   }
   if (searcher.edgeFlagged > 0)
     printf("Solutions that depend on the torus wrap (differ on the plane; marked; \"torus-edge drop\" removes them, \"torus 128\" gives more room): %u\n",
