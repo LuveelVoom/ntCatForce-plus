@@ -556,3 +556,10 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
   result's other returns are tried; `hassler-overlap yes` keeps them. Count printed at the end. ex_match: its kind-2 finding was an
   eater partially overlapping its reflected copy (temporary debug print) -> dropped; suite hassler-on now 2/1+0+0. pi search
   (Life, only): 210 candidates skipped, kept results 185 -> 172. Not checked independently of the C++ code (casim) which cells overlap.
+
+- 2026-12-21, input checks and generator fields: `max-category-size` (>= -1) and `output-gap` (>= 0) now go through
+  ParseIntOrDie (a typo became 0); `fixed-cat` number errors show its field order. Suite matches. Generator: fields for
+  `goal-from`, `goal-survive`, `trivial-goals`, `complete-hasslers` (section 6), read back on import; unknown values are
+  errors; `hassler-overlap` is kept in Extra lines on import. jsdom: 27 of 29 tests/*.in export as before, the other two
+  (goal-trivial, hassler) now keep the keyword the old page dropped. Not checked in a real browser.
+  Seen, not changed: yes/no settings take any unknown word as yes (`contact-filter flase` turns the unsafe filter on).

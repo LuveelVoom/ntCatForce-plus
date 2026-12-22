@@ -371,9 +371,26 @@ button.seg.on { border-color: var(--accent); background: var(--accent-soft); }
         <textarea id="f-junkIgnore" data-k="junkIgnore" rows="2" spellcheck="false" placeholder="3o!&#10;bo$2bo$3o! oriented"></textarea>
         <span class="chips"><button class="chip" data-junk="2o$2o!">Block</button><button class="chip" data-junk="3o!">Blinker</button><button class="chip" data-junk="b2o$o2bo$b2o!">Beehive</button><button class="chip" data-junk="2o$obo$bo!">Boat</button><button class="chip" data-junk="bo$obo$bo!">Tub</button><button class="chip" data-junk="bo$2bo$3o!">Glider</button></span>
         <small>One RLE per line; each isolated copy is left out of the count, in any orientation (add <code>oriented</code> for only as written) and in any phase. Check that these objects behave the same way in your rule.</small></label>
+      <label class="fld"><span class="lbl">Start checking goals <code>goal-from</code></span>
+        <select id="f-goalFrom" data-k="goalFrom">
+          <option value="contact">Once every catalyst has been hit (default)</option>
+          <option value="success">Only once all catalysts have recovered</option>
+        </select>
+        <small>For goals with a generation range and goals that may appear anywhere. The second is the original CatForce's rule and misses short-lived goals.</small></label>
+      <label class="fld"><span class="lbl">Goal must survive for <code>goal-survive</code></span>
+        <input type="text" id="f-goalSurvive" data-k="goalSurvive" placeholder="auto">
+        <small>Generations the found object must last on its own. "auto" uses the recovery time (or the object's period, if longer) for still lifes, oscillators and spaceships, and 0 for anything else.</small></label>
+      <label class="fld"><span class="lbl">Complete hasslers <code>complete-hasslers</code></span>
+        <select id="f-hasslers" data-k="hasslers">
+          <option value="no">Off (default)</option>
+          <option value="yes">Yes</option>
+          <option value="only">Yes, and keep only results that have one</option>
+        </select>
+        <small>When the starting object comes back rotated or reflected, adds the catalyst copies that complete a hassler. Written to <code>&lt;output&gt;_hassler.rle</code>.</small></label>
       <div id="resultFields" style="display:contents"></div>
     </div>
     <div class="checks">
+      <label class="check"><input type="checkbox" id="f-trivialGoals" data-k="trivialGoals"><span>Accept goals that happen without catalysts <code>trivial-goals</code><small>By default, a goal that the reaction also reaches on its own, at the same place and generation, doesn't count.</small></span></label>
       <label class="check"><input type="checkbox" id="f-keepDup" data-k="keepDup"><span>Keep duplicate results <code>keep-duplicates</code><small>By default, results that are mirror images or rotations of each other, or the same reaction further along a moving starting pattern's path, are kept once.</small></span></label>
       <label class="check"><input type="checkbox" id="f-keepShipShifts" data-k="keepShipShifts"><span>Keep every position of an escaped-spaceship catch <code>keep-ship-shifts</code><small>By default, a catch of a spaceship that left the reaction is kept once, not again at each step further along its path (only when the catch never interacts with the rest of the reaction).</small></span></label>
       <label class="check"><input type="checkbox" id="f-keepInteract" data-k="keepInteract"><span>Keep results whose catalysts touch each other <code>keep-interacting</code><small>Off by default: such results are usually two catalysts fused into one object.</small></span></label>
@@ -815,7 +832,7 @@ const KEYWORDS = new Set(['sort-by', 'rule', 'include', 'cat', 'max-gen', 'num-c
   'exclude-area', 'start-gen', 'last-gen', 'output', 'full-report', 'filter', 'andfilter', 'orfilter', 'match', 'fit-in-width-height',
   'max-category-size', 'symmetry', 'also-required', 'stop-after-cats-destroyed', 'max-junk', 'junk-ignore', 'keep-duplicates', 'keep-ship-shifts', 'keep-interacting',
   'output-gap', 'bait', 'threads', 'max-time', 'max-results', 'output-list', 'verbose', 'part', 'unique-output', 'lightcone',
-  'lightcone-tight', 'resume-from', 'contact-filter', 'unique-recovery', 'find-oscillators', 'split-level', 'spaceship-cutoff', 'torus', 'fixed-cat', 'catalyst-zone',
+  'lightcone-tight', 'resume-from', 'contact-filter', 'unique-recovery', 'find-oscillators', 'goal-survive', 'trivial-goals', 'goal-from', 'complete-hasslers', 'hassler-overlap', 'split-level', 'spaceship-cutoff', 'torus', 'fixed-cat', 'catalyst-zone',
   'no-catalyst-zone', 'keep-empty', 'torus-edge', 'layout', 'legend']);
 const GOAL_CHIPS = [['Glider', 'bo$2bo$3o!'], ['Block', '2o$2o!'], ['Herschel', 'o$3o$obo$2bo!']];
 
@@ -823,7 +840,7 @@ const GOAL_CHIPS = [['Glider', 'bo$2bo$3o!'], ['Block', '2o$2o!'], ['Herschel', 
 function defaultState() {
   return {
     rule: '', paste: '', sym: 'C1', patRaw: '', patDx: '0', patDy: '0', baits: [],
-    cats: [], goals: [], maxJunk: '', junkIgnore: '',
+    cats: [], goals: [], maxJunk: '', junkIgnore: '', goalSurvive: '', goalFrom: 'contact', trivialGoals: false, hasslers: 'no',
     maxGen: '', numCat: '', stable: '', areas: [],
     startGen: '', lastGen: '', numTransparent: '', stopAfter: '', maxCatSize: '', fitW: '', fitH: '', alsoRle: '', alsoX: '0', alsoY: '0',
     output: '', outputList: '', fullReport: '', threads: '', maxTime: '', maxResults: '', part: '', outputGap: '',
@@ -1061,6 +1078,13 @@ function build(S, forSetup) {
     L.push(f.type + ' ' + gen + ' ' + rle + ' ' + tr(f.dx) + ' ' + tr(f.dy));
   });
   num('max-junk', S.maxJunk);
+  if (tr(S.goalSurvive)) {
+    if (/^auto$/i.test(tr(S.goalSurvive))) L.push('goal-survive auto');
+    else num('goal-survive', S.goalSurvive);
+  }
+  if (S.goalFrom === 'success') L.push('goal-from success');
+  else if (S.goalFrom && S.goalFrom !== 'contact') err('Start checking goals: unknown setting "' + S.goalFrom + '".');
+  if (S.trivialGoals) L.push('trivial-goals yes');
   const ji = String(S.junkIgnore || '').split('\n').map(tr).filter(Boolean);
   ji.forEach((l, i) => {
     const t = l.split(/\s+/), n = 'Not counted as extra cells, line ' + (i + 1);
@@ -1106,6 +1130,8 @@ function build(S, forSetup) {
   if (S.contactFilter) L.push('contact-filter yes');
   if (S.uniqueRecovery) L.push('unique-recovery yes');
   if (S.findOsc) L.push('find-oscillators yes');
+  if (S.hasslers === 'yes' || S.hasslers === 'only') L.push('complete-hasslers ' + S.hasslers);
+  else if (S.hasslers && S.hasslers !== 'no') err('Complete hasslers: unknown setting "' + S.hasslers + '".');
   if (S.lightconeOff) L.push('lightcone no');
   if (S.keepDup) L.push('keep-duplicates yes');
   if (S.keepShipShifts) L.push('keep-ship-shifts yes');
@@ -1437,13 +1463,17 @@ function parseIn(text) {
       case 'contact-filter': st.contactFilter = yes(t[1]); break;
       case 'unique-recovery': st.uniqueRecovery = yes(t[1]); break;
       case 'find-oscillators': if (/^(yes|no|true|false|on|off|0|1)$/i.test(t[1])) st.findOsc = yes(t[1]); else extra.push(line.trim()); break;   // a period range stays as written
+      case 'goal-survive': st.goalSurvive = t[1]; break;
+      case 'goal-from': st.goalFrom = t[1]; break;
+      case 'trivial-goals': st.trivialGoals = yes(t[1]); break;
+      case 'complete-hasslers': st.hasslers = !yes(t[1]) ? 'no' : /^(yes|true|on)$/i.test(t[1]) ? 'yes' : t[1]; break;
       case 'lightcone': st.lightconeOff = !yes(t[1]); break;
       case 'unique-output': st.uniqueOutput = t.slice(1).join(' '); break;
       case 'fixed-cat':
         if (t.length >= 5) st.fixed.push({rle: t[1], x: t[2], y: t[3], maxActive: t[4], opts: t.slice(5).join(' ')});
         else extra.push(line.trim());
         break;
-      case 'catalyst-zone': case 'no-catalyst-zone': case 'keep-empty': case 'lightcone-tight': extra.push(line.trim()); break;
+      case 'catalyst-zone': case 'no-catalyst-zone': case 'keep-empty': case 'lightcone-tight': case 'hassler-overlap': extra.push(line.trim()); break;
       case 'layout': ignored.push(line.trim() + ' (open the layout file itself instead)'); break;
       case 'search-area': case 'exclude-area':
         if (t.length >= 5) st.areas.push({mode: kw === 'exclude-area' ? 'exclude' : 'include', x: t[1], y: t[2], w: t[3], h: t[4]}); break;

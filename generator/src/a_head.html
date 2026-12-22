@@ -371,9 +371,26 @@ button.seg.on { border-color: var(--accent); background: var(--accent-soft); }
         <textarea id="f-junkIgnore" data-k="junkIgnore" rows="2" spellcheck="false" placeholder="3o!&#10;bo$2bo$3o! oriented"></textarea>
         <span class="chips"><button class="chip" data-junk="2o$2o!">Block</button><button class="chip" data-junk="3o!">Blinker</button><button class="chip" data-junk="b2o$o2bo$b2o!">Beehive</button><button class="chip" data-junk="2o$obo$bo!">Boat</button><button class="chip" data-junk="bo$obo$bo!">Tub</button><button class="chip" data-junk="bo$2bo$3o!">Glider</button></span>
         <small>One RLE per line; each isolated copy is left out of the count, in any orientation (add <code>oriented</code> for only as written) and in any phase. Check that these objects behave the same way in your rule.</small></label>
+      <label class="fld"><span class="lbl">Start checking goals <code>goal-from</code></span>
+        <select id="f-goalFrom" data-k="goalFrom">
+          <option value="contact">Once every catalyst has been hit (default)</option>
+          <option value="success">Only once all catalysts have recovered</option>
+        </select>
+        <small>For goals with a generation range and goals that may appear anywhere. The second is the original CatForce's rule and misses short-lived goals.</small></label>
+      <label class="fld"><span class="lbl">Goal must survive for <code>goal-survive</code></span>
+        <input type="text" id="f-goalSurvive" data-k="goalSurvive" placeholder="auto">
+        <small>Generations the found object must last on its own. "auto" uses the recovery time (or the object's period, if longer) for still lifes, oscillators and spaceships, and 0 for anything else.</small></label>
+      <label class="fld"><span class="lbl">Complete hasslers <code>complete-hasslers</code></span>
+        <select id="f-hasslers" data-k="hasslers">
+          <option value="no">Off (default)</option>
+          <option value="yes">Yes</option>
+          <option value="only">Yes, and keep only results that have one</option>
+        </select>
+        <small>When the starting object comes back rotated or reflected, adds the catalyst copies that complete a hassler. Written to <code>&lt;output&gt;_hassler.rle</code>.</small></label>
       <div id="resultFields" style="display:contents"></div>
     </div>
     <div class="checks">
+      <label class="check"><input type="checkbox" id="f-trivialGoals" data-k="trivialGoals"><span>Accept goals that happen without catalysts <code>trivial-goals</code><small>By default, a goal that the reaction also reaches on its own, at the same place and generation, doesn't count.</small></span></label>
       <label class="check"><input type="checkbox" id="f-keepDup" data-k="keepDup"><span>Keep duplicate results <code>keep-duplicates</code><small>By default, results that are mirror images or rotations of each other, or the same reaction further along a moving starting pattern's path, are kept once.</small></span></label>
       <label class="check"><input type="checkbox" id="f-keepShipShifts" data-k="keepShipShifts"><span>Keep every position of an escaped-spaceship catch <code>keep-ship-shifts</code><small>By default, a catch of a spaceship that left the reaction is kept once, not again at each step further along its path (only when the catch never interacts with the rest of the reaction).</small></span></label>
       <label class="check"><input type="checkbox" id="f-keepInteract" data-k="keepInteract"><span>Keep results whose catalysts touch each other <code>keep-interacting</code><small>Off by default: such results are usually two catalysts fused into one object.</small></span></label>

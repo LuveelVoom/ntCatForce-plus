@@ -89,7 +89,7 @@ const KEYWORDS = new Set(['sort-by', 'rule', 'include', 'cat', 'max-gen', 'num-c
   'exclude-area', 'start-gen', 'last-gen', 'output', 'full-report', 'filter', 'andfilter', 'orfilter', 'match', 'fit-in-width-height',
   'max-category-size', 'symmetry', 'also-required', 'stop-after-cats-destroyed', 'max-junk', 'junk-ignore', 'keep-duplicates', 'keep-ship-shifts', 'keep-interacting',
   'output-gap', 'bait', 'threads', 'max-time', 'max-results', 'output-list', 'verbose', 'part', 'unique-output', 'lightcone',
-  'lightcone-tight', 'resume-from', 'contact-filter', 'unique-recovery', 'find-oscillators', 'split-level', 'spaceship-cutoff', 'torus', 'fixed-cat', 'catalyst-zone',
+  'lightcone-tight', 'resume-from', 'contact-filter', 'unique-recovery', 'find-oscillators', 'goal-survive', 'trivial-goals', 'goal-from', 'complete-hasslers', 'hassler-overlap', 'split-level', 'spaceship-cutoff', 'torus', 'fixed-cat', 'catalyst-zone',
   'no-catalyst-zone', 'keep-empty', 'torus-edge', 'layout', 'legend']);
 const GOAL_CHIPS = [['Glider', 'bo$2bo$3o!'], ['Block', '2o$2o!'], ['Herschel', 'o$3o$obo$2bo!']];
 
@@ -97,7 +97,7 @@ const GOAL_CHIPS = [['Glider', 'bo$2bo$3o!'], ['Block', '2o$2o!'], ['Herschel', 
 function defaultState() {
   return {
     rule: '', paste: '', sym: 'C1', patRaw: '', patDx: '0', patDy: '0', baits: [],
-    cats: [], goals: [], maxJunk: '', junkIgnore: '',
+    cats: [], goals: [], maxJunk: '', junkIgnore: '', goalSurvive: '', goalFrom: 'contact', trivialGoals: false, hasslers: 'no',
     maxGen: '', numCat: '', stable: '', areas: [],
     startGen: '', lastGen: '', numTransparent: '', stopAfter: '', maxCatSize: '', fitW: '', fitH: '', alsoRle: '', alsoX: '0', alsoY: '0',
     output: '', outputList: '', fullReport: '', threads: '', maxTime: '', maxResults: '', part: '', outputGap: '',
@@ -335,6 +335,13 @@ function build(S, forSetup) {
     L.push(f.type + ' ' + gen + ' ' + rle + ' ' + tr(f.dx) + ' ' + tr(f.dy));
   });
   num('max-junk', S.maxJunk);
+  if (tr(S.goalSurvive)) {
+    if (/^auto$/i.test(tr(S.goalSurvive))) L.push('goal-survive auto');
+    else num('goal-survive', S.goalSurvive);
+  }
+  if (S.goalFrom === 'success') L.push('goal-from success');
+  else if (S.goalFrom && S.goalFrom !== 'contact') err('Start checking goals: unknown setting "' + S.goalFrom + '".');
+  if (S.trivialGoals) L.push('trivial-goals yes');
   const ji = String(S.junkIgnore || '').split('\n').map(tr).filter(Boolean);
   ji.forEach((l, i) => {
     const t = l.split(/\s+/), n = 'Not counted as extra cells, line ' + (i + 1);
@@ -380,6 +387,8 @@ function build(S, forSetup) {
   if (S.contactFilter) L.push('contact-filter yes');
   if (S.uniqueRecovery) L.push('unique-recovery yes');
   if (S.findOsc) L.push('find-oscillators yes');
+  if (S.hasslers === 'yes' || S.hasslers === 'only') L.push('complete-hasslers ' + S.hasslers);
+  else if (S.hasslers && S.hasslers !== 'no') err('Complete hasslers: unknown setting "' + S.hasslers + '".');
   if (S.lightconeOff) L.push('lightcone no');
   if (S.keepDup) L.push('keep-duplicates yes');
   if (S.keepShipShifts) L.push('keep-ship-shifts yes');
@@ -711,13 +720,17 @@ function parseIn(text) {
       case 'contact-filter': st.contactFilter = yes(t[1]); break;
       case 'unique-recovery': st.uniqueRecovery = yes(t[1]); break;
       case 'find-oscillators': if (/^(yes|no|true|false|on|off|0|1)$/i.test(t[1])) st.findOsc = yes(t[1]); else extra.push(line.trim()); break;   // a period range stays as written
+      case 'goal-survive': st.goalSurvive = t[1]; break;
+      case 'goal-from': st.goalFrom = t[1]; break;
+      case 'trivial-goals': st.trivialGoals = yes(t[1]); break;
+      case 'complete-hasslers': st.hasslers = !yes(t[1]) ? 'no' : /^(yes|true|on)$/i.test(t[1]) ? 'yes' : t[1]; break;
       case 'lightcone': st.lightconeOff = !yes(t[1]); break;
       case 'unique-output': st.uniqueOutput = t.slice(1).join(' '); break;
       case 'fixed-cat':
         if (t.length >= 5) st.fixed.push({rle: t[1], x: t[2], y: t[3], maxActive: t[4], opts: t.slice(5).join(' ')});
         else extra.push(line.trim());
         break;
-      case 'catalyst-zone': case 'no-catalyst-zone': case 'keep-empty': case 'lightcone-tight': extra.push(line.trim()); break;
+      case 'catalyst-zone': case 'no-catalyst-zone': case 'keep-empty': case 'lightcone-tight': case 'hassler-overlap': extra.push(line.trim()); break;
       case 'layout': ignored.push(line.trim() + ' (open the layout file itself instead)'); break;
       case 'search-area': case 'exclude-area':
         if (t.length >= 5) st.areas.push({mode: kw === 'exclude-area' ? 'exclude' : 'include', x: t[1], y: t[2], w: t[3], h: t[4]}); break;

@@ -1456,7 +1456,7 @@ void ReadParams(const std::string& fname, std::vector<CatalystInput> &catalysts,
     }
 
     if (elems[0] == maxCatSize) {
-      params.maxCatSize = atoi(elems[1].c_str());
+      params.maxCatSize = ParseIntOrDie(elems[1], "max-category-size", -1);
     }
 
     if (elems[0] == symmetry) {
@@ -1594,10 +1594,12 @@ void ReadParams(const std::string& fname, std::vector<CatalystInput> &catalysts,
       CheckRle(elems[1], elems[0]);
       SearchParams::PlacedRle r;
       r.rle = elems[1];
-      r.x = ParseIntOrDie(elems[2], elems[0] + " x");
-      r.y = ParseIntOrDie(elems[3], elems[0] + " y");
+      // fixed-cat's order differs from cat's (max-active comes last), so its messages show it
+      const std::string what = fixed ? "fixed-cat <rle> <x> <y> <max-active>: " : elems[0] + " ";
+      r.x = ParseIntOrDie(elems[2], what + "x");
+      r.y = ParseIntOrDie(elems[3], what + "y");
       if (fixed) {
-        ParseIntOrDie(elems[4], "fixed-cat max-active", 0);
+        ParseIntOrDie(elems[4], what + "max-active", 0);
         for (size_t k = 4; k < elems.size(); k++)
           r.rest += (k > 4 ? " " : "") + elems[k];
         params.fixedCats.push_back(r);
@@ -1676,7 +1678,7 @@ void ReadParams(const std::string& fname, std::vector<CatalystInput> &catalysts,
       params.keepShipShifts = !(v == "no" || v == "false" || v == "0" || v == "off");
     }
     if (elems[0] == outGap) {
-      params.outputGap = std::max(0, atoi(elems[1].c_str()));
+      params.outputGap = ParseIntOrDie(elems[1], "output-gap", 0);
     }
   }
 
