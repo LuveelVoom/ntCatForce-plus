@@ -222,6 +222,15 @@ static int ParseIntOrDie(const std::string &s, const std::string &what, long min
   return (int)v;
 }
 
+// Any other word is an error: a typo such as "flase" used to count as yes
+static bool ParseYesNo(const std::string &s, const std::string &what) {
+  std::string v = s;
+  for (char &ch : v) ch = (char)tolower((unsigned char)ch);
+  if (v == "yes" || v == "true" || v == "on" || v == "1") return true;
+  if (v == "no" || v == "false" || v == "off" || v == "0") return false;
+  Die(what + " " + s + ": use yes or no");
+}
+
 // "90", "90s", "15m", "2h" or "1d" -> seconds
 static unsigned ParseDuration(const std::string &str, const std::string &what) {
   std::string num = str;
@@ -1521,7 +1530,7 @@ void ReadParams(const std::string& fname, std::vector<CatalystInput> &catalysts,
       if (elems.size() < 2)
         Die("Format: trivial-goals yes|no");
       std::string v = elems[1];
-      params.trivialGoals = !(v == "no" || v == "false" || v == "0" || v == "off");
+      params.trivialGoals = ParseYesNo(v, elems[0]);
     }
     if (elems[0] == "goal-from") {
       if (elems.size() < 2 || (elems[1] != "contact" && elems[1] != "success"))
@@ -1530,20 +1539,20 @@ void ReadParams(const std::string& fname, std::vector<CatalystInput> &catalysts,
     }
     if (elems[0] == "keep-interacting") {
       std::string v = elems[1];
-      params.keepInteracting = !(v == "no" || v == "false" || v == "0" || v == "off");
+      params.keepInteracting = ParseYesNo(v, elems[0]);
     }
     if (elems[0] == "verbose") {
       std::string v = elems[1];
-      params.verbose = !(v == "no" || v == "false" || v == "0" || v == "off");
+      params.verbose = ParseYesNo(v, elems[0]);
     }
     if (elems[0] == "resume-from")
       params.resumeFrom = ParseIntOrDie(elems[1], "resume-from", 0);
     if (elems[0] == "split-level")
       params.splitLevel = ParseIntOrDie(elems[1], "split-level", 1);
     if (elems[0] == "contact-filter")
-      params.soloRecovery = !(elems[1] == "no" || elems[1] == "false" || elems[1] == "0" || elems[1] == "off");
+      params.soloRecovery = ParseYesNo(elems[1], elems[0]);
     if (elems[0] == "unique-recovery")
-      params.uniqueRecovery = !(elems[1] == "no" || elems[1] == "false" || elems[1] == "0" || elems[1] == "off");
+      params.uniqueRecovery = ParseYesNo(elems[1], elems[0]);
     if (elems[0] == "complete-hasslers") {
       const std::string &v = elems[1];
       if (v == "no" || v == "false" || v == "off" || v == "0")
@@ -1556,7 +1565,7 @@ void ReadParams(const std::string& fname, std::vector<CatalystInput> &catalysts,
         Die("complete-hasslers " + v + ": use yes, no or only");
     }
     if (elems[0] == "hassler-overlap")
-      params.hasslerOverlap = !(elems[1] == "no" || elems[1] == "false" || elems[1] == "0" || elems[1] == "off");
+      params.hasslerOverlap = ParseYesNo(elems[1], elems[0]);
     if (elems[0] == "find-oscillators") {
       // "yes" (periods 3-60), "max", or "min-max"; "no" turns it off
       const std::string &v = elems[1];
@@ -1581,9 +1590,9 @@ void ReadParams(const std::string& fname, std::vector<CatalystInput> &catalysts,
     if (elems[0] == "lightcone-tight")
       std::cout << "Warning: lightcone-tight is deprecated and may be removed (it can lose results)" << std::endl;
     if (elems[0] == "lightcone-tight")
-      params.lightconeTight = !(elems[1] == "no" || elems[1] == "false" || elems[1] == "0" || elems[1] == "off");
+      params.lightconeTight = ParseYesNo(elems[1], elems[0]);
     if (elems[0] == "lightcone")
-      params.lightcone = !(elems[1] == "no" || elems[1] == "false" || elems[1] == "0" || elems[1] == "off");
+      params.lightcone = ParseYesNo(elems[1], elems[0]);
     if (elems[0] == "unique-output")
       params.uniqueFile = elems[1];
     if (elems[0] == "fixed-cat" || elems[0] == "catalyst-zone" || elems[0] == "no-catalyst-zone" ||
@@ -1671,11 +1680,11 @@ void ReadParams(const std::string& fname, std::vector<CatalystInput> &catalysts,
     }
     if (elems[0] == keepDup) {
       std::string v = elems[1];
-      params.keepDuplicates = !(v == "no" || v == "false" || v == "0" || v == "off");
+      params.keepDuplicates = ParseYesNo(v, elems[0]);
     }
     if (elems[0] == "keep-ship-shifts") {
       std::string v = elems[1];
-      params.keepShipShifts = !(v == "no" || v == "false" || v == "0" || v == "off");
+      params.keepShipShifts = ParseYesNo(v, elems[0]);
     }
     if (elems[0] == outGap) {
       params.outputGap = ParseIntOrDie(elems[1], "output-gap", 0);

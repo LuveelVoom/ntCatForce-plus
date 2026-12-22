@@ -562,4 +562,5 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
   `goal-from`, `goal-survive`, `trivial-goals`, `complete-hasslers` (section 6), read back on import; unknown values are
   errors; `hassler-overlap` is kept in Extra lines on import. jsdom: 27 of 29 tests/*.in export as before, the other two
   (goal-trivial, hassler) now keep the keyword the old page dropped. Not checked in a real browser.
-  Seen, not changed: yes/no settings take any unknown word as yes (`contact-filter flase` turns the unsafe filter on).
+- 2026-12-21, yes/no settings: `ParseYesNo` takes yes/true/on/1 and no/false/off/0 in any case, anything else is an error
+  (any unknown word, also `No`, used to count as yes). The generator lists such lines as ignored on import.

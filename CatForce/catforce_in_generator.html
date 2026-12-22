@@ -834,6 +834,7 @@ const KEYWORDS = new Set(['sort-by', 'rule', 'include', 'cat', 'max-gen', 'num-c
   'output-gap', 'bait', 'threads', 'max-time', 'max-results', 'output-list', 'verbose', 'part', 'unique-output', 'lightcone',
   'lightcone-tight', 'resume-from', 'contact-filter', 'unique-recovery', 'find-oscillators', 'goal-survive', 'trivial-goals', 'goal-from', 'complete-hasslers', 'hassler-overlap', 'split-level', 'spaceship-cutoff', 'torus', 'fixed-cat', 'catalyst-zone',
   'no-catalyst-zone', 'keep-empty', 'torus-edge', 'layout', 'legend']);
+const YES_NO = new Set(['keep-duplicates', 'keep-ship-shifts', 'keep-interacting', 'verbose', 'contact-filter', 'unique-recovery', 'trivial-goals', 'lightcone', 'lightcone-tight', 'hassler-overlap']);
 const GOAL_CHIPS = [['Glider', 'bo$2bo$3o!'], ['Block', '2o$2o!'], ['Herschel', 'o$3o$obo$2bo!']];
 
 /* ---------- state ---------- */
@@ -1446,6 +1447,7 @@ function parseIn(text) {
     if (!kw || !/^[a-z]/i.test(kw)) continue;
     if (t.length < 2) { ignored.push(line.trim()); continue; }
     if (simple[kw]) { st[simple[kw]] = t[1]; continue; }
+    if (YES_NO.has(kw) && !/^(yes|true|on|1|no|false|off|0)$/i.test(t[1])) { ignored.push(line.trim() + ' (use yes or no)'); continue; }
     switch (kw) {
       case 'group-max': case 'group-min': case 'group-lines':   // a later line overrides, as in CatForce
         if (t.length >= 3) groupOf(st, t[1])[kw.slice(6)] = t[2]; else ignored.push(line.trim()); break;
