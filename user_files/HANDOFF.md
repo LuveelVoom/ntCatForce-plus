@@ -564,3 +564,19 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
   (goal-trivial, hassler) now keep the keyword the old page dropped. Not checked in a real browser.
 - 2026-12-21, yes/no settings: `ParseYesNo` takes yes/true/on/1 and no/false/off/0 in any case, anything else is an error
   (any unknown word, also `No`, used to count as yes). The generator lists such lines as ignored on import.
+- 2026-12-24, `complete-hasslers` reworked (user: "really bad"). PDLL-biglist run (B3-ck4e5k6i/S2-in35i6c8, 5165 results) gave 2796
+  findings, 2789 "interrupted by junk", 0 completed; simulating all of them to gen 2400: none has a core that repeats beyond ash
+  oscillators (p8, p24). Changes: (1) completions are decided by running them (`PlaneSim`, sparse, replaces `PlaneRun`;
+  `CheckCompletion`), so junk at the return no longer matters; (2) returns are looked for up to max-gen, not successtime + 3 when
+  there are no goals; catalysts may still be recovering at the return; (3) new kinds 0 completed / 1 emits / 2 clean return that
+  doesn't close (`CleanReturn`; also shifts and glides, dropped silently before); junk returns are only counted; (4) `only` keeps
+  results with one of the new kinds, so junk-only results are gone from it; (5) `--merge` redoes the completion from .cfdata.
+  Result: 2796 -> 23 findings (all kind 2), same 6 return types as a separate prototype. Matching is a direct cell check with early
+  exit (LifeState::Match cost ~50 ms per result, now ~12); output identical on a 207-result sample.
+  Checked: 65 p30 completions (queen bee, 6 catalysts), p196 in Life, under MAP rule A and on torus 128: period confirmed by casim.
+  The old code also completed 65 there (+ 57 junk), so the gain on that search is noise only. Pi search 31.0 -> 30.8 s. Suite
+  matches except hassler-on (2/1+0+0 -> 2/1+0+1, the overlapping copy is now a kind 2); new `hassler-p30`, `hassler-emit`.
+  Rejected: chaining reactions of different results (T1 T2 ... of finite order). 27 clean returns of the PDLL run, words up to
+  length 4: 1307 non-overlapping completions run, 0 work (prototype only, control: the p196 chained with itself).
+  Not tested: oscillating catalysts with the new check, period < k d for catalysts whose period doesn't divide k d (fails by
+  construction), kind 1 in a non-totalistic rule, overhead of a full search with many results.

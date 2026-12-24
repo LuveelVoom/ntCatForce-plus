@@ -19,9 +19,12 @@ d=$OUT/ship-escape-on; mkdir -p "$d"; cp "$S/ship-escape.in" "$d/"; cd "$d"; "$B
 printf "%-26s %6s  %s\n" ship-escape-on - "$(grep '^results' log.txt | tail -1 | cut -d, -f1)"
 d=$OUT/ship-osc-on; mkdir -p "$d"; cp "$S/ship-osc.in" "$d/"; cd "$d"; "$BIN" ship-osc.in --max-time 60 > log.txt 2>&1
 printf "%-26s %6s  %s\n" ship-osc-on - "$(grep '^results' log.txt | tail -1 | cut -d, -f1)"
-# complete-hasslers on ex_match: one completed p196 hassler (the other result's copies overlap, so it is skipped) ("results/completed+junk+interfering")
-d=$OUT/hassler-on; mkdir -p "$d"; cp "$S/hassler.in" "$d/"; cd "$d"; "$BIN" hassler.in --max-time 60 > log.txt 2>&1
-printf "%-26s %6s  %s\n" hassler-on - "hasslers: $(grep '^results' log.txt | tail -1 | cut -d, -f1 | sed 's/.*\///')/$(grep '^Hasslers' log.txt | sed -E 's/Hasslers: ([0-9]+) completed, ([0-9]+) interrupted by junk, ([0-9]+) with.*/\1+\2+\3/')"
+# complete-hasslers ("results/completed+emitting+clean returns"): hassler = ex_match, a p196 and a return whose copies
+# overlap; hassler-p30 = queen bee shuttle; hassler-emit = Gosper gun pair, one block of each left to the search
+for f in hassler hassler-p30 hassler-emit; do
+  d=$OUT/$f-on; mkdir -p "$d"; cp "$S/$f.in" "$d/"; cd "$d"; "$BIN" $f.in --max-time 60 > log.txt 2>&1
+  printf "%-26s %6s  %s\n" $f-on - "hasslers: $(grep '^results' log.txt | tail -1 | cut -d, -f1 | sed 's/.*\///')/$(grep '^Hasslers' log.txt | sed -E 's/Hasslers: ([0-9]+) completed, ([0-9]+) completed but emitting, ([0-9]+) clean.*/\1+\2+\3/')"
+done
 } | tee "$OUT/summary.txt"
 if diff <(awk '{n = split($4, r, "/"); print $1, r[n], $5}' "$S/base.txt") <(awk '{n = split($4, r, "/"); print $1, r[n], $5}' "$OUT/summary.txt") >/dev/null; then echo "all match tests/base.txt"
 else echo "DIFFERS from tests/base.txt:"; diff <(awk '{n = split($4, r, "/"); print $1, r[n], $5}' "$S/base.txt") <(awk '{n = split($4, r, "/"); print $1, r[n], $5}' "$OUT/summary.txt"); exit 1; fi

@@ -29,4 +29,6 @@ match-list                    0.0s results: 1/2                   47c2d42ea6
 ship-dedup-on                   -  results: 1/2
 ship-escape-on                  -  results: 3/6
 ship-osc-on                     -  results: 6/9
-hassler-on                     -  hasslers: 2/1+0+0
+hassler-on                      -  hasslers: 2/1+0+1
+hassler-p30-on                  -  hasslers: 7/1+0+0
+hassler-emit-on                 -  hasslers: 9/0+2+0

@@ -1,0 +1,12 @@
+rule B3/S23
+max-gen 60
+stable-interval 5
+num-catalyst 1
+symmetry C2even
+pat o$obo$bbboobbbbbboo$bbboobbbbobbbo$bbboobbbobbbbbo$obobbbboobobbbo$obbbbbbbobbbbbo$bbbbbbbbbobbbo$bbbbbbbbbbboo! -19 -20
+keep-interacting yes
+output o_emit.rle
+threads 1
+complete-hasslers yes
+fixed-cat 2o$2o! 4 -16 40
+cat 2o$2o! 40 0 0 .

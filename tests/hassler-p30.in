@@ -1,0 +1,9 @@
+rule B3/S23
+max-gen 60
+stable-interval 10
+num-catalyst 1
+pat 2o$2bo$3bo$3bo$3bo$2bo$2o! -2 -3
+cat 2o$2o! 30 0 0 .
+output o_p30.rle
+threads 1
+complete-hasslers yes

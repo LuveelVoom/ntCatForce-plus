@@ -158,7 +158,7 @@ denote optional parameters.
 | `output-gap` | `n` | Number of empty cells between solutions in the output RLE (default 10) |
 | `unique-output` | `filename` | The output file with one square per distinct outcome, laid out in a square grid. The default is `<output>_unique.rle` |
 | `find-oscillators` | `yes`, `max` or `min-max` | Collects catalysed oscillators (periods 3-60 for `yes`) into `<output>_osc.rle` |
-| `complete-hasslers` | `yes`, `only` or `no` | Detects results where the starting object comes back rotated or reflected, and completes them into hasslers in `<output>_hassler.rle`. `only` keeps only the results with a finding |
+| `complete-hasslers` | `yes`, `only` or `no` | Detects results where the starting object comes back rotated, reflected or shifted, and completes them into hasslers in `<output>_hassler.rle`. `only` keeps only the results with a finding (see below) |
 | `hassler-overlap` | `yes` or `no` (default) | Keeps hassler completions whose catalyst copies overlap each other or the object (skipped by default) |
 | `output-list` | `file` | Writes a text list of every solution, with catalyst RLEs and positions (*Can probably be deprecated*) |
 
@@ -316,16 +316,20 @@ The center of the torus is `(0,0)`. On a 64x64 torus, the left upper corner is `
 
 Oscillators are stored in`<output>_osc.rle`, but not included in the output of `--merge`. The search takes about 20% more time with this command.
 
-**Completing hasslers (`complete-hasslers`)**: meant for match goals of the starting object (`match <range> <pat>`), but it checks every result. The initial object is the starting pattern up to its first interaction with a catalyst, in any of its phases up to then. A return is a later generation where that object appears again, isolated among the non-catalyst cells (dead boundary, like a `match`), every catalyst is intact, and the object is an image T of itself under a rotation or reflection that the rule has (non-isotropic MAP rules: only their own symmetries). T must have finite order k: 2 for 180° and for reflections without a glide, 4 for 90° rotations. Plain shifts and glide reflections are skipped. The completed pattern is the object plus T^i of the catalysts for i < k, each copy in the phase it needs when its own cycle starts.
+**Completing hasslers (`complete-hasslers`)**: checks every result, with or without goals. The initial object is the starting pattern up to its first interaction with a catalyst, in any of its phases up to then. A return is a later generation, up to max-gen, where that object appears again, isolated among the non-catalyst cells (dead boundary, like a `match`), as an image T of itself under a rotation, reflection or shift that the rule has (non-isotropic MAP rules: only their own symmetries). Returns to the same place in the same orientation are left to `find-oscillators`.
 
-Findings go into three sections of `<output>_hassler.rle` (LifeHistory), top to bottom:
-1. completed hasslers: the return has nothing else besides object and catalysts, and the completed pattern gives exactly T of itself after one cycle (checked on the unbounded plane); the period is given;
-2. interrupted by junk: other non-catalyst cells at the return (least junk first);
-3. copies interfere: a clean return, but the completed pattern fails the check.
+If T has finite order k (2 for 180° and for reflections without a glide, 4 for 90° rotations), the return is completed: the object plus T^i of the catalysts for i < k, each copy in the phase it needs when its own cycle starts. The completed pattern is run on the unbounded plane, so other cells at the return don't matter if they die or a catalyst copy removes them.
 
-Completions whose catalyst copies overlap are skipped (and the result's other returns are tried), unless `hassler-overlap yes` is set. Overlap means a copy's catalyst cell is live in another copy or in the object. The exception is a catalyst that another copy has exactly, with the same cells in the same phase: that is one catalyst shared by both cycles. Copies that only touch are not overlaps; for completed hasslers the plane check catches them.
+Findings go into up to three sections of `<output>_hassler.rle` (LifeHistory), top to bottom:
+1. completed hasslers: the pattern repeats exactly; the period is given, and the generation it repeats from if there is a transient;
+2. completed hasslers that keep emitting something, e.g. guns: the reaction repeats inside the pattern's bounding box for 2k cycles in a row while something else is left outside it. The true period divides the one given;
+3. clean returns that don't close into a loop: the object comes back and everything else dies within 30 generations, but T is a shift or a glide reflection, the catalyst copies overlap, or the completed copies interfere (the description says which). One copy is shown.
 
-Each result gives at most one finding: a completed one if any return completes, otherwise its first return. In the squares the catalysts (all copies) are state 1, the initial object state 5, and the cells where junk appears in any copy's cycle state 4. State 4 cells turn into state 3 whenever something is born there, including the reaction before the junk forms. Returns are looked for up to the last goal generation (or the success generation + 3 without goals); a result must still pass the single-copy search (catalysts back for `stable-interval`). Results that depend on the torus wrap are not checked. Not included in `--merge` output.
+Returns that give none of these are only counted at the end of the run.
+
+Completions whose catalyst copies overlap are not run, unless `hassler-overlap yes` is set. Overlap means a copy's catalyst cell is live in another copy or in the object. The exception is a catalyst that another copy has exactly, with the same cells in the same phase: that is one catalyst shared by both cycles.
+
+Each result gives at most one finding, from the highest section it reaches. In the squares the catalysts are state 1, the initial object state 5 and, in section 3, the returned object state 4. Results that depend on the torus wrap are not checked. `--merge` with `complete-hasslers` set redoes the completion from the `.cfdata` files, without a new search (about a minute for 5000 results).
 
 ### Miscellaneous changes
 ---
