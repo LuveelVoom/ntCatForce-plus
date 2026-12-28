@@ -1,0 +1,14 @@
+#C legend 5=fixed-whole:90
+#CXRLE Pos=-5,-2
+x = 25, y = 8, rule = B3/S23History
+15.2E6.2E$14.E.E6.2E$13.E.E$8.A5.E$7.3A$F5.A3.A$7.3A$8.A!
+max-gen 24
+num-catalyst 1
+stable-interval 10
+output o_layout-whole.rle
+cat 2o$2o 100 0 0 .
+cat bo$obo$bo 100 -1 -1 .
+cat 2o$obo$b2o 100 -1 -1 |
+cat bo$obo$obo$bo 100 -1 -2 /
+cat b2o$o2bo$bobo$2bo 100 -2 -2 +
+cat 2o$obo$bobo$2bo! 100 -1 -1 +

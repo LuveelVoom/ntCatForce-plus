@@ -373,7 +373,7 @@ A standard (`.in`)  input file can also import an RLE with `layout file.rle [x y
 | 5 (yellow)| `fixed`: each object is a catalyst already in place | `fixed-cat ... 20` lines |
 | 6 (gray/killer cell)| `keep-empty`: these cells must stay dead in every generation | `keep-empty` |
 
-Every island is read as a separate object.
+Every island is read as a separate object. For a fixed catalyst made of several islands, use the `fixed-whole` role (see Legend).
 
 ---
 The `.rle` file can also have other commands in addition to the RLE. `#C` lines before the RLE are read as commands, e.g. `#C max-gen 100`. Commands can also be added after the `!`. A `rule` line overrides the RLE's header.
@@ -384,7 +384,8 @@ The `.rle` file can also have other commands in addition to the RLE. `#C` lines 
 
 Roles: `pat`, `zone`, `exclude` (no catalyst cell may lie here), `bait[:survive[:absent]]`,
 `required` (always alive, `also-required`), `fixed[:max-active[:cat options]]`,
-`goal[:generations]` (default `1-max`), `keep-empty`, `ignore`. The roles that do not appear by default are `exclude`, `required`, and `ignore`.
+`fixed-whole[:max-active[:cat options]]` (all cells of the state are one fixed catalyst; use one state per such catalyst),
+`goal[:generations]` (default `1-max`), `keep-empty`, `ignore`. The roles that do not appear by default are `exclude`, `required`, `fixed-whole`, and `ignore`.
 
 States with numerical values up to 24 can be given roles.
 

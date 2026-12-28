@@ -102,7 +102,7 @@ function defaultState() {
     maxGen: '', numCat: '', stable: '', areas: [],
     startGen: '', lastGen: '', numTransparent: '', stopAfter: '', maxCatSize: '', fitW: '', fitH: '', alsoRle: '', alsoX: '0', alsoY: '0',
     output: '', outputList: '', fullReport: '', threads: '', maxTime: '', maxResults: '', part: '', outputGap: '',
-    includes: [], keepDup: false, keepShipShifts: false, keepInteract: false, verbose: false, splitGap: '6', splitMerge: false,
+    includes: [], keepDup: false, keepShipShifts: false, keepInteract: false, verbose: false, splitGap: '6', splitMerge: false, splitObjs: null,
     torus: '64', spaceshipCutoff: '', torusEdge: 'flag', contactFilter: false, uniqueRecovery: false, findOsc: false, lightconeOff: false,
     uniqueOutput: '', resumeFrom: '', splitLevel: '', fixed: [], extra: '', groupSet: {}
   };
@@ -160,7 +160,7 @@ function fieldHTML([k, label, kw, ph, help, numeric]) {
 }
 
 let S = defaultState();
-let split = {objs: [], setups: [], pick: 0};
+let split = {objs: [], setups: [], pick: 0, islands: []};
 let catCache = new Map();
 
 function effRule() { return String(S.rule || '').replace(/\s+/g, '') || 'B3/S23'; }
@@ -497,7 +497,7 @@ function encodeRleFrom00(cells) {
   return out + '!';
 }
 function placedRle(cells) { const b = bbox(cells); return {rle: encodeRle(cells.map(([x, y]) => [x - b.x0, y - b.y0])), x: b.x0, y: b.y0}; }
-const LAYOUT_ROLES = ['pat', 'zone', 'exclude', 'bait', 'required', 'fixed', 'goal', 'keep-empty', 'ignore'];
+const LAYOUT_ROLES = ['pat', 'zone', 'exclude', 'bait', 'required', 'fixed', 'fixed-whole', 'goal', 'keep-empty', 'ignore'];
 function applyLegend(spec, roles) {
   for (const w of spec.trim().split(/\s+/)) {
     if (w === 'legend' || !w) continue;
@@ -548,10 +548,10 @@ function layoutToLines(text, outerLegend = []) {
     const r = roles[v], a = i => r.args[i] || '';
     if (r.kind === 'ignore') continue;
     if (['pat', 'required', 'zone', 'exclude', 'keep-empty'].includes(r.kind)) { (unions[r.kind] = unions[r.kind] || []).push(...list); continue; }
-    for (const comp of comps8(list)) {
+    for (const comp of r.kind === 'fixed-whole' ? [list] : comps8(list)) {
       const p = placedRle(comp), at = ' ' + p.x + ' ' + p.y;
       if (r.kind === 'bait') out.push('bait ' + p.rle + at + (a(0) ? ' survive ' + a(0) : '') + (a(1) ? ' absent ' + a(1) : ''));
-      else if (r.kind === 'fixed') out.push('fixed-cat ' + p.rle + at + ' ' + (a(0) || '20') + (r.args.length > 1 ? ' ' + r.args.slice(1).join(' ') : ''));
+      else if (r.kind === 'fixed' || r.kind === 'fixed-whole') out.push('fixed-cat ' + p.rle + at + ' ' + (a(0) || '20') + (r.args.length > 1 ? ' ' + r.args.slice(1).join(' ') : ''));
       else if (r.kind === 'goal') out.push('andfilter ' + (a(0) || '1-max') + ' ' + p.rle + at);
     }
   }
@@ -589,18 +589,24 @@ function looksLikeLayout(text) {
 }
 // The current form as a layout file: pattern (state 1), baits (3) and fixed
 // catalysts (5) drawn in LifeHistory states; everything else as "#C" lines.
+// CatForce reads every island of a drawn bait or fixed catalyst as its own object,
+// so they are drawn only if each is one island and no two touch.
+function drawable(list) {
+  const cells = list.map(fixedCells);
+  return cells.every(c => comps8(c).length === 1) && comps8([].concat(...cells)).length === cells.length;
+}
 function layoutFromState() {
   const r = build(S), lines = r.text.split('\n');
   const drawn = [];
   const pat = patCellsAbs(); for (const c of pat) drawn.push([c, 1]);
   const kw = [], legend = [];
   const sameOpts = (list, f) => list.length && list.every(o => f(o) === f(list[0]));
-  const baitsDrawn = sameOpts(S.baits, b => tr(b.survive) + ':' + tr(b.absent));
+  const baitsDrawn = sameOpts(S.baits, b => tr(b.survive) + ':' + tr(b.absent)) && drawable(S.baits);
   if (baitsDrawn) {
     for (const b of S.baits) { const d = decodeRle(cleanRle(b.rle).rle), bx = parseInt(b.x, 10) || 0, by = parseInt(b.y, 10) || 0; for (const [x, y] of d.cells) drawn.push([[x + bx, y + by], 3]); }
     const s0 = S.baits[0]; if (tr(s0.survive) || tr(s0.absent)) legend.push('3=bait:' + tr(s0.survive) + (tr(s0.absent) ? ':' + tr(s0.absent) : ''));
   }
-  const fixedDrawn = sameOpts(S.fixed, f => tr(f.maxActive)) && S.fixed.every(f => !tr(f.opts) && !fixedAutoPeriod(f));   // options (and periods) can't go in a legend
+  const fixedDrawn = sameOpts(S.fixed, f => tr(f.maxActive)) && S.fixed.every(f => !tr(f.opts) && !fixedAutoPeriod(f)) && drawable(S.fixed);   // options (and periods) can't go in a legend
   if (fixedDrawn) {
     for (const f of S.fixed) { const d = decodeRle(cleanRle(f.rle).rle), fx = parseInt(f.x, 10) || 0, fy = parseInt(f.y, 10) || 0; for (const [x, y] of d.cells) drawn.push([[x + fx, y + fy], 5]); }
     if (tr(S.fixed[0].maxActive) !== '20') legend.push('5=fixed:' + tr(S.fixed[0].maxActive));
@@ -678,8 +684,9 @@ function importResult(text) {
     if (!t) return {error: 'The active pattern was not found in that RLE. Paste exactly one result, as it starts.'};
     const known = new Set(pat.map(([x, y]) => (x + t[0]) + ',' + (y + t[1])));
     for (const b of S.baits) { const d = decodeRle(cleanRle(b.rle).rle), bx = parseInt(b.x, 10) || 0, by = parseInt(b.y, 10) || 0; for (const [x, y] of d.cells) known.add((x + bx + t[0]) + ',' + (y + by + t[1])); }
-    for (const comp of comps8(got.filter(c => !known.has(c.join(','))))) {
-      const p = placedRle(comp.map(([x, y]) => [x - t[0], y - t[1]]));
+    const isl = splitComponents(got.filter(c => !known.has(c.join(','))));
+    for (const g of groupIslands(isl, ruleOk())) {
+      const p = placedRle([].concat(...g.map(k => isl[k])).map(([x, y]) => [x - t[0], y - t[1]]));
       added.push({rle: p.rle, x: String(p.x), y: String(p.y), maxActive: maxActiveFor(p.rle), opts: ''});
     }
     if (!added.length) return {error: 'That result has no catalysts besides the pattern.'};
@@ -831,10 +838,11 @@ function renderObjs() {
   const stable = split.objs.filter(o => o.info.type === 'still' || o.info.type === 'osc').length;
   box.innerHTML = (stable > 1 || (stable && split.objs.length > 1) ? `<div class="btnrow"><span class="opt">Continuing a partial? Set every still life and oscillator to:</span>
       <button class="small" data-act="stableRole" data-role="fixed">Fixed catalyst</button><button class="small" data-act="stableRole" data-role="bait">Bait</button></div>` : '') +
+    (split.objs.length > 1 ? `<div class="btnrow"><span class="opt">Islands that belong together:</span><button class="small" data-act="joinObjs">Join ticked objects</button></div>` : '') +
     split.objs.map((o, k) => `
     <div class="obj" data-k="${k}">
       <canvas width="128" height="128" aria-hidden="true"></canvas>
-      <div><b>Object ${k + 1}</b> <span class="opt">${o.cells.length} cells, ${o.w}×${o.h}</span><br><span class="opt">${esc(o.info.label)}</span></div>
+      <div><label class="tick"><input type="checkbox" class="objTick"${o.tick ? ' checked' : ''}><b>Object ${k + 1}</b></label> <span class="opt">${o.cells.length} cells, ${o.w}×${o.h}</span><br><span class="opt">${esc(o.info.label)}</span>${o.isl.length > 1 ? `<br><span class="opt">${o.isl.length} islands</span> <button class="small" data-act="splitObj" data-i="${k}">Split</button>` : ''}</div>
       <select class="role" aria-label="Role of object ${k + 1}">
         <option value="pattern"${o.role === 'pattern' ? ' selected' : ''}>Active pattern</option>
         <option value="bait"${o.role === 'bait' ? ' selected' : ''}>Bait</option>
@@ -901,12 +909,14 @@ function renderFixed() {
   renderFixedPlace();
   $('#fixed').innerHTML = S.fixed.map((f, i) => {
     const d = decodeRle(cleanRle(f.rle).rle), j = fixedCatLine(f.rle), opt = !!fixedCellOpts(f), ap = fixedAutoPeriod(f);
+    const ni = comps8(d.cells).length;
     const tf = opt ? ' disabled title="Its options count from its top-left, so turning it would move them"' : '';
     return `
     <div class="fixedrow" data-i="${i}">
       <canvas width="128" height="128" aria-hidden="true"></canvas>
       <div class="fixed-main">
-        <div class="cat-top"><span class="name">Fixed catalyst ${i + 1}</span><span class="dim">${j >= 0 ? esc(catLabel(S.cats[j], j)) + ' · ' : ''}${d.cells.length ? d.w + '×' + d.h : 'empty'}${ap ? ' · p' + ap + ', writes period ' + ap : ''}</span><span class="spacer"></span>
+        <div class="cat-top"><label class="tick"><input type="checkbox" class="fixedTick" aria-label="Tick fixed catalyst ${i + 1} to join it"><span class="name">Fixed catalyst ${i + 1}</span></label><span class="dim">${j >= 0 ? esc(catLabel(S.cats[j], j)) + ' · ' : ''}${d.cells.length ? d.w + '×' + d.h : 'empty'}${ni > 1 ? ' · ' + ni + ' islands' : ''}${ap ? ' · p' + ap + ', writes period ' + ap : ''}</span><span class="spacer"></span>
+          ${ni > 1 ? `<button class="small" data-act="splitFixed" data-i="${i}">Split</button>` : ''}
           <button class="small danger" data-act="delFixed" data-i="${i}">Remove</button></div>
         <div class="fixed-fields">
           <label class="fld"><span class="lbl">x</span><input type="text" data-k="fixed.${i}.x" value="${esc(f.x)}" inputmode="numeric"></label>
@@ -929,6 +939,7 @@ function renderFixed() {
       </div>
     </div>`;
   }).join('') || '<div class="empty">None: every catalyst is searched for.</div>';
+  $('#joinFixed').hidden = S.fixed.length < 2;
   $$('#fixed .fixedrow').forEach(row => drawCells($('canvas', row), decodeRle(cleanRle(S.fixed[+row.dataset.i].rle).rle).cells, cssVar('--accent')));
 }
 // Rotate 90° clockwise or flip a fixed catalyst about its own centre.
@@ -1347,11 +1358,141 @@ function update() {
 }
 function renderAll() { groupsShown = null; syncStatic(); renderObjs(); renderSetups(); renderBaits(); renderCats(); renderFixed(); renderGoals(); renderAreas(); update(); }
 
+/* ---------- islands that form one object ---------- */
+const keySet = cells => new Set(cells.map(c => c.join(',')));
+function classifyCells(cells, R) { try { return classifyObject(keySet(cells), R); } catch (e) { return {type: 'other', label: 'could not be simulated'}; } }
+const isStable = info => info.type === 'still' || info.type === 'osc';
+// Finest grouping of `parts` (cell lists) whose groups, run separately, give the
+// same `gens` generations as everything run together. Returns arrays of indices.
+function independentGroups(parts, R, gens) {
+  let groups = parts.map((_, i) => [i]);
+  for (;;) {
+    let cur = groups.map(g => keySet([].concat(...g.map(i => parts[i])))), all = keySet([].concat(...parts)), touch = null;
+    for (let t = 0; t < gens && !touch; t++) {
+      const next = cur.map(c => stepCells(c, R)), whole = stepCells(all, R), sum = new Set();
+      for (const c of next) for (const k of c) sum.add(k);
+      const diff = [...whole].filter(k => !sum.has(k)).concat([...sum].filter(k => !whole.has(k)));
+      if (diff.length) touch = diff.map(k => { const [x, y] = k.split(',').map(Number); return cur.map((c, i) => i).filter(i => cur[i].has(k) || NOFFS.some(([dx, dy]) => cur[i].has((x + dx) + ',' + (y + dy)))); });
+      cur = next; all = whole;
+    }
+    if (!touch) return groups;
+    const to = groups.map((_, i) => i), find = i => to[i] === i ? i : (to[i] = find(to[i]));
+    for (const t of touch) for (const i of t) to[find(i)] = find(t[0]);
+    const m = new Map();
+    groups.forEach((g, i) => { const r = find(i); m.set(r, (m.get(r) || []).concat(g)); });
+    groups = [...m.values()];
+  }
+}
+// Sets of `parts` that together are exactly a cat line's shape, in any orientation.
+function catLineGroups(parts, R) {
+  const owner = new Map(), used = new Set(), out = [];
+  parts.forEach((c, i) => c.forEach(p => owner.set(p.join(','), i)));
+  const shapes = S.cats.map(c => decodeRle(cleanRle(c.rle).rle).cells).filter(c => comps8(c).length > 1).sort((a, b) => b.length - a.length);
+  for (const sh of shapes) for (const f of OR) {
+    const t = sh.map(f);
+    for (const [k, i0] of owner) {
+      if (used.has(i0)) continue;
+      const [x, y] = k.split(',').map(Number), dx = x - t[0][0], dy = y - t[0][1], hit = new Set();
+      if (!t.every(([a, b]) => { const i = owner.get((a + dx) + ',' + (b + dy)); if (i === undefined || used.has(i)) return false; hit.add(i); return true; })) continue;
+      const g = [...hit];
+      if (g.length < 2 || g.reduce((n, i) => n + parts[i].length, 0) !== t.length || !isStable(classifyCells([].concat(...g.map(i => parts[i])), R))) continue;
+      g.forEach(i => used.add(i)); out.push(g);
+    }
+  }
+  return out;
+}
+// Islands -> objects (arrays of island indices): the shape of a cat line, or
+// islands that are stable only together. A still life or oscillator is never
+// joined into an oscillator, because that is what a hassler with its catalysts
+// looks like.
+function groupIslands(isl, R) {
+  if (!R.ok) return isl.map((_, i) => [i]);
+  const out = catLineGroups(isl, R), info = isl.map(c => classifyCells(c, R));
+  const rest = () => { const u = new Set([].concat(...out)); return isl.map((_, i) => i).filter(i => !u.has(i)); };
+  const cellsOf = g => [].concat(...g.map(i => isl[i]));
+  const ids = rest();
+  for (const g of independentGroups(ids.map(i => isl[i]), R, 1).map(g => g.map(k => ids[k]))) {
+    if (g.length < 2) continue;
+    const c = classifyCells(cellsOf(g), R);
+    if (c.type === 'still' || (c.type === 'osc' && !g.some(i => info[i].type === 'still'))) out.push(g);
+  }
+  // oscillators drawn in a phase where their islands do not touch yet
+  for (let gap = 1; gap <= 3; gap++) {
+    const un = rest().filter(i => !isStable(info[i]));
+    for (const cl of clusterObjects(un.map(i => bbox(isl[i])), gap)) {
+      const g = cl.map(k => un[k]), cells = cellsOf(g);
+      if (g.length < 2 || cells.length > 400) continue;
+      const c = classifyCells(cells, R);
+      if (c.type === 'osc') for (const h of independentGroups(g.map(i => isl[i]), R, c.period)) if (h.length > 1) out.push(h.map(k => g[k]));
+    }
+  }
+  return out.concat(rest().map(i => [i])).map(g => g.sort((a, b) => a - b)).sort((a, b) => a[0] - b[0]);
+}
+
 /* ---------- starting pattern: split a pasted pattern into objects ---------- */
+function makeObj(isl, role) {
+  isl = isl.slice().sort((a, b) => a - b);
+  const cells = [].concat(...isl.map(i => split.islands[i])), b = bbox(cells), info = classifyCells(cells, ruleOk());
+  return {isl, cells, info, w: b.w, h: b.h, role: role || (isStable(info) ? 'bait' : 'pattern')};
+}
+// Joins the objects at these indices of split.objs
+function joinObjs(ks) {
+  const parts = ks.map(k => split.objs[k]), roles = new Set(parts.map(o => o.role));
+  const o = makeObj([].concat(...parts.map(p => p.isl)), roles.size === 1 ? parts[0].role : roles.has('fixed') ? 'fixed' : '');
+  const edited = editedMax(parts);
+  split.objs = split.objs.filter((_, k) => !ks.includes(k)).concat(o).sort((a, b) => a.isl[0] - b.isl[0]);
+  recomputeSetups(true);
+  setMax([o], edited);
+}
+// A "may be missing for" typed into the fixed rows of these objects survives a join or split
+function editedMax(objs) { return S.fixed.filter(f => pasted(f) && objs.some(o => o.isl[0] === f.src) && isInt(f.maxActive) && f.maxActive !== f.m0).map(f => +f.maxActive); }
+function setMax(objs, vals) {
+  if (!vals.length) return;
+  for (const f of S.fixed) if (pasted(f) && objs.some(o => o.isl[0] === f.src)) f.maxActive = String(Math.max(...vals));
+  renderFixed(); update();
+}
+function splitObj(k) {
+  const o = split.objs[k], edited = editedMax([o]), parts = o.isl.map(i => Object.assign(makeObj([i], o.role), {apart: true}));
+  split.objs.splice(k, 1, ...parts);
+  split.objs.sort((a, b) => a.isl[0] - b.isl[0]);
+  recomputeSetups(true);
+  setMax(parts, edited);
+}
+// Joins or splits rows of the fixed list. Rows from the pasted pattern go through
+// its objects (rows of older drafts have no src and count as added by hand).
+const pasted = f => f.fromPaste && f.src !== undefined;
+const movedRow = f => f.rle !== f.rle0 || +f.x !== f.x0 || +f.y !== f.y0;
+function joinFixed(rows) {
+  const fs = rows.map(i => S.fixed[i]);
+  if (fs.length < 2) return 'Tick at least two fixed catalysts first.';
+  if (fs.some(fixedCellOpts)) return 'Clear their catalyst options first: cell options count from each catalyst\'s own top-left.';
+  const ks = fs.map(f => pasted(f) ? split.objs.findIndex(o => o.isl[0] === f.src) : -1);
+  if (ks.every(k => k >= 0)) {
+    if (fs.some(movedRow)) return 'These were moved or turned after pasting. Join them under Starting pattern, which puts them back where they were pasted.';
+    joinObjs(ks); return '';
+  }
+  if (fs.some(pasted)) return 'Some of these come from the starting pattern and some do not, so they cannot be joined.';
+  const p = placedRle([...keySet([].concat(...fs.map(fixedCells)))].map(k => k.split(',').map(Number)));
+  const hi = Math.max(...fs.map(f => parseInt(f.maxActive, 10) || 0));
+  S.fixed[rows[0]] = Object.assign(newFixed(), {rle: p.rle, x: String(p.x), y: String(p.y), maxActive: String(hi)});
+  S.fixed = S.fixed.filter((_, i) => i === rows[0] || !rows.includes(i));
+  return '';
+}
+function splitFixed(i) {
+  const f = S.fixed[i];
+  if (fixedCellOpts(f)) return 'Clear its catalyst options first: cell options count from its top-left.';
+  if (pasted(f)) {
+    const k = split.objs.findIndex(o => o.isl[0] === f.src);
+    if (k < 0 || movedRow(f) || split.objs[k].isl.length < 2) return 'This one was moved, turned or edited after pasting. Split it under Starting pattern, which puts it back where it was pasted.';
+    splitObj(k); return '';
+  }
+  S.fixed.splice(i, 1, ...comps8(fixedCells(f)).map(c => { const p = placedRle(c); return Object.assign(newFixed(), {rle: p.rle, x: String(p.x), y: String(p.y), maxActive: f.maxActive}); }));
+  return '';
+}
 function analysePaste(apply) {
   const msg = $('#pasteMsg'); msg.className = 'msg'; msg.textContent = '';
   const raw = S.paste || '';
-  if (!raw.trim()) { split = {objs: [], setups: [], pick: 0}; renderObjs(); renderSetups(); return; }
+  if (!raw.trim()) { split = {objs: [], setups: [], pick: 0, islands: []}; S.splitObjs = null; renderObjs(); renderSetups(); return; }
   const cl = cleanRle(raw);
   if (cl.error && looksLikeLayout(raw) && /[A-X.]/.test(raw.replace(/^[#x].*$/gm, ''))) { msg.className = 'msg err'; msg.textContent = 'This is a multi-state layout file. Open it with "Open a file" at the top instead.'; return; }
   if (cl.error) { msg.className = 'msg err'; msg.textContent = 'This does not look like an RLE: ' + cl.error + '.'; return; }
@@ -1365,33 +1506,49 @@ function analysePaste(apply) {
   const cells = decodeRle(cl.rle).cells;
   if (!cells.length) { msg.className = 'msg err'; msg.textContent = 'The pattern has no live cells.'; return; }
   if (cells.length > 5000) { msg.className = 'msg err'; msg.textContent = 'That pattern is too big to analyse here (' + cells.length + ' cells).'; return; }
-  const comps = splitComponents(cells);
-  split.objs = comps.map(cc => {
-    let info; try { info = classifyObject(new Set(cc.map(p => p.join(','))), R); } catch (e) { info = {type: 'other', label: 'could not be simulated'}; }
-    const b = bbox(cc);
-    return {cells: cc, info, w: b.w, h: b.h, role: info.type === 'still' || info.type === 'osc' ? 'bait' : 'pattern'};
-  });
-  if (!split.objs.some(o => o.role === 'pattern')) split.objs[0].role = 'pattern';
-  split.pick = 0;
+  split.islands = splitComponents(cells);
+  const kept = !apply && S.splitObjs && S.splitObjs.paste === raw ? S.splitObjs : null;   // a reopened draft keeps its joins and roles
+  if (kept) split.objs = kept.objs.map(o => Object.assign(makeObj(o.isl, o.role), {apart: o.apart}));
+  else {
+    split.objs = groupIslands(split.islands, R).map(g => makeObj(g));
+    if (!split.objs.some(o => o.role === 'pattern')) split.objs[0].role = 'pattern';
+  }
+  split.pick = kept ? kept.pick : 0;
+  if (apply) S.fixed = S.fixed.filter(f => !f.fromPaste);
+  const n = split.objs.length, ni = split.islands.length;
   msg.className = 'msg ok';
-  msg.textContent = ruleNote + comps.length + ' object' + (comps.length > 1 ? 's' : '') + ' found. Change a role below if the guess is wrong.';
+  msg.textContent = ruleNote + n + ' object' + (n > 1 ? 's' : '') + ' found' + (ni > n ? ' (' + ni + ' islands)' : '') + '. Change a role below if the guess is wrong.';
   recomputeSetups(apply);
 }
 function recomputeSetups(apply) {
   split.setups = makeSetups(split.objs, Math.max(0, parseInt(S.splitGap, 10) || 0), !!S.splitMerge);
   if (split.pick >= split.setups.length) split.pick = 0;
   if (apply && split.setups.length) applySetup(S, split.setups[split.pick]);
+  keepSplit();
   renderObjs(); renderSetups(); renderBaits(); renderFixed(); syncStatic(); update();
 }
+function keepSplit() { S.splitObjs = {paste: S.paste, pick: split.pick, objs: split.objs.map(o => ({isl: o.isl, role: o.role, apart: !!o.apart}))}; }
 function applySetup(st, setup) {
   st.patRaw = setup.pat ? setup.pat.rle : '';
   st.patDx = setup.pat ? String(setup.pat.x) : '0';
   st.patDy = setup.pat ? String(setup.pat.y) : '0';
   st.baits = setup.baits.map(b => Object.assign(newBait(), {rle: b.rle, x: String(b.x), y: String(b.y)}));
   st.alsoRle = setup.also ? setup.also.rle : ''; st.alsoX = setup.also ? String(setup.also.x) : '0'; st.alsoY = setup.also ? String(setup.also.y) : '0';
-  // fixed catalysts from the paste replace earlier ones from a paste; others stay
-  st.fixed = st.fixed.filter(f => !f.fromPaste).concat((setup.fixed || []).map(f =>
-    Object.assign(newFixed(), {rle: f.rle, x: String(f.x), y: String(f.y), maxActive: fixedMaxActive(f.rle), fromPaste: true})));
+  // fixed catalysts from the paste replace earlier ones from a paste, keeping
+  // edits made to the same one (rle0, x0, y0, m0: as pasted); others stay
+  const old = st.fixed.filter(f => f.fromPaste);
+  st.fixed = st.fixed.filter(f => !f.fromPaste).concat((setup.fixed || []).map(f => {
+    const n = Object.assign(newFixed(), {rle: f.rle, x: String(f.x), y: String(f.y), maxActive: fixedMaxActive(f.rle), fromPaste: true, src: f.src, rle0: f.rle, x0: f.x, y0: f.y});
+    n.m0 = n.maxActive;
+    const o = old.find(o => o.src === f.src && o.rle0 === f.rle);
+    if (o) {
+      n.rle = o.rle; n.opts = o.opts;
+      if (isInt(o.x)) n.x = String(f.x + +o.x - o.x0);
+      if (isInt(o.y)) n.y = String(f.y + +o.y - o.y0);
+      if (o.maxActive !== o.m0) n.maxActive = o.maxActive;
+    }
+    return n;
+  }));
 }
 function suffixName(name, k) { const m = String(name).match(/^(.*?)(\.[A-Za-z0-9]+)?$/); return m[1] + '_' + k + (m[2] || ''); }
 function allSetupFiles() {
@@ -1453,7 +1610,7 @@ function loadState(st, opts = {}) {
     }
     c.rel = true;
   }
-  split = {objs: [], setups: [], pick: 0};
+  split = {objs: [], setups: [], pick: 0, islands: []};
   catCache = new Map();
   $('#exampleNote').hidden = !opts.example;
   renderAll();
@@ -1498,7 +1655,8 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.classList.contains('role')) { split.objs[+el.closest('.obj').dataset.k].role = el.value; recomputeSetups(true); return; }
-  if (el.name === 'setupPick') { split.pick = +el.value; applySetup(S, split.setups[split.pick]); renderSetups(); renderBaits(); renderFixed(); syncStatic(); update(); return; }
+  if (el.classList.contains('objTick')) { split.objs[+el.closest('.obj').dataset.k].tick = el.checked; return; }
+  if (el.name === 'setupPick') { split.pick = +el.value; keepSplit(); applySetup(S, split.setups[split.pick]); renderSetups(); renderBaits(); renderFixed(); syncStatic(); update(); return; }
   if (el.dataset && el.dataset.rle && el.dataset.k) {      // tidy a pasted Golly RLE once editing finishes
     const c = cleanRle(el.value);
     if (c.rle && !c.error && c.rle !== el.value) { el.value = c.rle; setPath(S, el.dataset.k, c.rle); }
@@ -1562,7 +1720,25 @@ document.addEventListener('click', async e => {
       if (placing && placing.from === i) { stopPlacing(); return; }
       placing = {from: i, rle: cleanRle(S.cats[i].rle).rle, maxActive: tr(S.cats[i].maxActive) || '20'}; renderFixedPlace();
       $('#map').scrollIntoView({block: 'nearest', behavior: 'smooth'}); return;
+    case 'joinObjs': {
+      const ks = split.objs.map((o, k) => o.tick ? k : -1).filter(k => k >= 0), m = $('#pasteMsg');
+      if (ks.length < 2) { m.className = 'msg err'; m.textContent = 'Tick at least two objects first.'; return; }
+      joinObjs(ks); m.className = 'msg ok'; m.textContent = 'Joined ' + ks.length + ' objects.'; return;
+    }
+    case 'splitObj': splitObj(i); return;
+    case 'joinFixed': case 'splitFixed': {
+      const m = $('#fixedMsg');
+      const e = b.id === 'joinFixed' ? joinFixed($$('#fixed .fixedrow').filter(r => $('.fixedTick', r).checked).map(r => +r.dataset.i)) : splitFixed(i);
+      m.className = 'msg' + (e ? ' err' : ''); m.textContent = e;
+      if (e) return;
+      renderFixed(); break;
+    }
     case 'stableRole':
+      if (b.dataset.role === 'fixed') {   // cat lines may have been added since the paste
+        const free = split.objs.filter(o => !o.apart), gs = catLineGroups(free.map(o => o.cells), ruleOk()).map(g => g.map(k => free[k]));
+        const gone = new Set([].concat(...gs));
+        split.objs = split.objs.filter(o => !gone.has(o)).concat(gs.map(g => makeObj([].concat(...g.map(o => o.isl))))).sort((a, b) => a.isl[0] - b.isl[0]);
+      }
       split.objs.forEach(o => { if (o.info.type === 'still' || o.info.type === 'osc') o.role = b.dataset.role; });
       if (!split.objs.some(o => o.role === 'pattern')) { const o = split.objs.find(o => o.info.type !== 'still' && o.info.type !== 'osc'); if (o) o.role = 'pattern'; }
       recomputeSetups(true); return;

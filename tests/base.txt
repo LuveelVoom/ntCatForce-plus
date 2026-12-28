@@ -8,6 +8,7 @@ ex_match                      0.0s results: 1/2                   47c2d42ea6
 ex_phase-changing-blinker     0.0s results: 0/0                   d41d8cd98f
 ex_p34                        0.0s results: 0/0                   d41d8cd98f
 layout                        0.3s results: 5/12                  8196a4fac3
+layout-whole                  0.0s results: 1/2                   c8afd4b4af
 b2n                           0.0s results: 1/10                  3dd19d5a19
 auto                          0.1s results: 5/16                  c22a9e7453
 group                         0.1s results: 227/4252              c26870d962

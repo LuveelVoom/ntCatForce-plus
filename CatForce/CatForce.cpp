@@ -903,7 +903,7 @@ static std::vector<std::set<std::pair<int, int>>> Components(const std::set<std:
 // cell a role; see README.md.
 // It is turned into ordinary keyword lines (pat, bait, fixed-cat, ...).
 struct LayoutRole {
-  std::string kind; // pat zone exclude bait required fixed goal keep-empty ignore
+  std::string kind; // pat zone exclude bait required fixed fixed-whole goal keep-empty ignore
   std::vector<std::string> args;
 };
 
@@ -927,9 +927,9 @@ static void ApplyLegend(const std::string &spec, std::map<int, LayoutRole> &role
     if (kind == "no-catalyst-zone") kind = "exclude";
     if (kind == "also-required") kind = "required";
     if (kind == "fixed-cat") kind = "fixed";
-    static const char *const kinds[] = {"pat", "zone", "exclude", "bait", "required", "fixed", "goal", "keep-empty", "ignore"};
+    static const char *const kinds[] = {"pat", "zone", "exclude", "bait", "required", "fixed", "fixed-whole", "goal", "keep-empty", "ignore"};
     if (std::find_if(std::begin(kinds), std::end(kinds), [&](const char *k) { return kind == k; }) == std::end(kinds))
-      Die(where + ": unknown legend role \"" + kind + "\" (use pat, zone, exclude, bait, required, fixed, goal, keep-empty, ignore)");
+      Die(where + ": unknown legend role \"" + kind + "\" (use pat, zone, exclude, bait, required, fixed, fixed-whole, goal, keep-empty, ignore)");
     roles[state] = {kind, std::vector<std::string>(parts.begin() + 1, parts.end())};
   }
 }
@@ -1031,7 +1031,9 @@ static std::vector<std::string> LayoutToLines(const std::string &fname, bool ori
       byKind[r.kind].insert(set.begin(), set.end());
       continue;
     }
-    for (const auto &comp : Components(set)) {
+    // fixed-whole: all cells of the state are one catalyst; otherwise each island is an object
+    const bool whole = r.kind == "fixed-whole";
+    for (const auto &comp : whole ? decltype(Components(set)){set} : Components(set)) {
       std::string rle = CellsToRleCropped(comp, x0, y0);
       std::string pos = " " + std::to_string(x0) + " " + std::to_string(y0);
       if (r.kind == "bait") {
@@ -1039,7 +1041,7 @@ static std::vector<std::string> LayoutToLines(const std::string &fname, bool ori
         if (!arg(r, 0).empty()) l += " survive " + arg(r, 0);
         if (!arg(r, 1).empty()) l += " absent " + arg(r, 1);
         out.push_back(l);
-      } else if (r.kind == "fixed") {
+      } else if (r.kind == "fixed" || whole) {
         std::string l = "fixed-cat " + rle + pos + " " + (arg(r, 0).empty() ? "20" : arg(r, 0));
         for (size_t i = 1; i < r.args.size(); i++) l += " " + r.args[i];
         out.push_back(l);

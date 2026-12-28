@@ -580,3 +580,14 @@ bash ../tests/suite.sh ./CatForce check                   # ends with "all match
   length 4: 1307 non-overlapping completions run, 0 work (prototype only, control: the p196 chained with itself).
   Not tested: oscillating catalysts with the new check, period < k d for catalysts whose period doesn't divide k d (fails by
   construction), kind 1 in a non-totalistic rule, overhead of a full search with many results.
+- 2026-12-27, generator: fixed catalysts made of several islands (user report: each island became its own fixed-cat). `groupIslands` (c_ui.js) turns islands into objects, for the starting-pattern paste and
+  the pasted-result import: (a) the exact shape of a `cat` line in any orientation (redone when "Set every still life... Fixed catalyst" is pressed, as cat lines are often added later); (b) islands stable only
+  together (`independentGroups`: finest grouping whose parts evolve separately as they do together). Not joined: an oscillator that contains an island that is a still life alone, because a pasted hassler looks
+  like that (B36/S23 p32 test). Consequence: the 56-cell pulsar phase stays in pieces (4 beehives). Independent still lifes used as one catalyst need a cat line or a manual join.
+  Manual: tick boxes + Join, and Split, in the object list and the fixed list. Joins and roles are saved in the draft (`splitObjs`; roles used to be lost on reload), edits to pasted fixed rows (x, y, max-active,
+  options, turns) survive a role change (`src`, `rle0`, `x0`, `y0`, `m0`). Layout export draws baits/fixed cats only if each is one island and none touch, else `#C` lines (a several-island one used to come
+  back split). All objects set to fixed: rows now appear (was: nothing happened). CatForce and the meaning of layout state 5 (every island its own fixed-cat) unchanged.
+  Test: `node tests/generator.js [old page]`; all tests/*.in export as before. `CatForce --check` reads 1 fixed-cat from the joined .in and .rle, 4 from the split ones. Clicked through in headless Chromium.
+- 2026-12-27, layout role `fixed-whole[:max-active[:cat options]]` (CatForce.cpp `LayoutToLines`, generator `layoutToLines`): all cells of the state are one fixed-cat; one state per such catalyst. `fixed` unchanged.
+  Test `tests/layout-whole` (1/2, same solutions as the equivalent `fixed-cat` line; suite matches) and two checks in `tests/generator.js`. The generator's export still writes several-island catalysts as
+  `#C fixed-cat` lines, which older builds read too. Not tested: torus 128, symmetry, MAP rules.

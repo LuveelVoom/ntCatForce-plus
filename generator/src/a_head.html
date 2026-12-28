@@ -128,6 +128,7 @@ details.more > .body { display: flex; flex-direction: column; gap: 12px; }
 .fixed-fields .fld { flex: 0 1 90px; }
 .fixed-fields .fld.grow { flex: 1 1 260px; }
 .nudge { display: flex; gap: 2px; }
+.tick { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 #fixedPlace { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .cat-fields .fld { flex: 1 1 180px; }
 .cat-fields .fld.narrow { flex: 0 1 150px; }
@@ -267,7 +268,7 @@ button.seg.on { border-color: var(--accent); background: var(--accent-soft); }
 
   <!-- 2. Starting pattern -->
   <section class="step" id="s-pattern">
-    <header><span class="num">2</span><div><h2>Starting pattern</h2><p>Paste the reaction's RLE. Each separate object is simulated: still lifes and oscillators become <b>baits</b> (objects that must be knocked away and rebuilt), everything else is the <b>active pattern</b>.</p></div></header>
+    <header><span class="num">2</span><div><h2>Starting pattern</h2><p>Paste the reaction's RLE. Each object is simulated; islands that are stable only together, or that match a catalyst line, count as one object: still lifes and oscillators become <b>baits</b> (objects that must be knocked away and rebuilt), everything else is the <b>active pattern</b>.</p></div></header>
     <textarea id="f-paste" data-k="paste" rows="4" spellcheck="false" placeholder="x = 3, y = 4, rule = B3/S23&#10;o$3o$obo$2bo!"></textarea>
     <div id="pasteMsg" class="msg"></div>
     <div id="objs" class="list"></div>
@@ -319,7 +320,7 @@ button.seg.on { border-color: var(--accent); background: var(--accent-soft); }
     </div>
     <div id="fixedPlace"></div>
     <div id="fixed" class="list"></div>
-    <div class="btnrow"><button id="addFixed" class="small">Add a fixed catalyst</button></div>
+    <div class="btnrow"><button id="addFixed" class="small">Add a fixed catalyst</button><button id="joinFixed" class="small" hidden>Join ticked into one catalyst</button><span id="fixedMsg" class="msg"></span></div>
     <label class="fld"><span class="lbl">Or take them from a result</span>
       <textarea id="resultPaste" rows="2" spellcheck="false" placeholder="A line of the output-list file, or one result from the results .rle"></textarea>
       <small>Every catalyst of that result becomes a fixed catalyst. An RLE is lined up with the active pattern, so paste one result exactly as it starts.</small>

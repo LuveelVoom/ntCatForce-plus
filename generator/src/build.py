@@ -28,8 +28,14 @@ patch('''  return groups.map(g => {
   }
   return groups.map((g, gi) => {
     const members = g.map(k => used[k].o);''')
+# with every object fixed there is no group: one search holding just the fixed catalysts
+patch('''  if (!used.length) return [];
+  const groups = merge ?''', '''  const fixedCells0 = [].concat(...objects.filter(o => o.role === 'fixed').map(o => o.cells));
+  if (!used.length && !fixedCells0.length) return [];
+  const groups = !used.length ? [[]] : merge ?''')
+patch('''map(m => m.cells)), b = bbox(all);''', '''map(m => m.cells)), b = bbox(all.length ? all : fixedCells0);''')
 patch('''    return setup;
-  });''','''    setup.fixed = fixedOf[gi].map(m => { const mb = bbox(m.cells); return {rle: encodeRle(m.cells.map(c => [c[0] - mb.x0, c[1] - mb.y0])), x: mb.x0 + ox, y: mb.y0 + oy}; });
+  });''','''    setup.fixed = fixedOf[gi].map(m => { const mb = bbox(m.cells); return {src: m.isl[0], rle: encodeRle(m.cells.map(c => [c[0] - mb.x0, c[1] - mb.y0])), x: mb.x0 + ox, y: mb.y0 + oy}; });
     return setup;
   });''')
 page=open('a_head.html').read()+'\n<script>\n/* ---------- rule tables, RLE and simulation helpers ---------- */\n'+core+'\n\n'+open('c_ui.js').read()+'</script>\n'
